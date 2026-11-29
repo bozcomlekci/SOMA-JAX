@@ -31,6 +31,7 @@ benchmarks/
                runtime_cpu.json  runtime_cpu_dense.json  runtime_cpu_ab.json
   figures/     runtimes.{png,pdf}  memory.{png,pdf}  tf32.{png,pdf}
                procedural_rig_gap.{png,pdf}
+               runtimes_cpu.{png,pdf}  runtimes_cpu_breakdown.{png,pdf}
 ```
 
 **Blackwell (RTX 50-series) needs CUDA >= 12.8.** JAX's `nvidia-*-cu12` wheels are
@@ -62,6 +63,7 @@ python benchmarks/plot_memory.py
 # runtime on the CPU, no GPU needed: see "Runtime on CPU" below
 DEVICE=cpu MIN_SAMPLES=10 BATCHES="1 2 4 8 16 32 64 128 256 512" \
     OUTPUT=benchmarks/results/runtime_cpu.json bash benchmarks/run_runtime.sh
+python benchmarks/plot_runtimes.py --preset cpu
 
 # what upstream's 110-joint procedural rig changes (upstream vs upstream, CPU)
 python benchmarks/plot_procedural_gap.py
@@ -354,6 +356,13 @@ Milliseconds per forward (median), with the speedup over SOMA-X in brackets:
 | 256 | 523.95 | 1502.07 (0.35×) | 1432.86 (0.37×) |
 | 512 | 1068.48 | 2769.84 (0.39×) | 2858.05 (0.37×) |
 
+![CPU forward-pass time & throughput: SOMA-X with Warp's CPU kernels and with dense PyTorch LBS, SOMA-JAX full fit and linear fit](figures/runtimes_cpu.png)
+([PDF](figures/runtimes_cpu.pdf))
+
+<sub>SOMA-X is plotted twice: with its own Warp kernels run on the CPU (black),
+and with upstream's dense PyTorch LBS (grey dashed, measured to B=128). The JAX
++ Warp `svd3` hybrid is missing because Warp's XLA FFI is CUDA-only.</sub>
+
 The same forward split in two (ms). The first part is the skeleton fit,
 `prepare_identity` on both sides; the second is the rest of the forward,
 FK + LBS:
@@ -364,6 +373,9 @@ FK + LBS:
 | 4 | 5.14 | 2.45 | 5.24 | 21.31 |
 | 64 | 62.19 | 26.36 | 55.76 | 384.02 |
 | 512 | 616.23 | 265.29 | 452.25 | 2504.55 |
+
+![Where the CPU time goes: skeleton fit (prepare_identity) and FK + LBS per method](figures/runtimes_cpu_breakdown.png)
+([PDF](figures/runtimes_cpu_breakdown.pdf))
 
 Every batch, with standard errors and the throughput, is in
 [`results/runtime_cpu.json`](results/runtime_cpu.json).
@@ -440,6 +452,7 @@ python benchmarks/bench_forward_pass.py --device cpu --soma-x-mode dense \
     --skip-soma-jax --skip-soma-jax-st --skip-soma-jax-hybrid --min-samples 10 \
     --batches 1 2 4 8 16 32 64 128 --output benchmarks/results/runtime_cpu_dense.json
 python benchmarks/somax_reference.py --device cpu && python benchmarks/verify_fairness.py
+python benchmarks/plot_runtimes.py --preset cpu     # -> figures/runtimes_cpu{,_breakdown}.{png,pdf}
 ```
 
 The v0.3.3/v0.3.6 comparison ran each old version from an extracted tree:
@@ -689,7 +702,7 @@ rig and makes it the default, as upstream does
 | `_rig.py` | upstream's public rig plus the core asset's shape data, for the JAX pipelines |
 | `bench_forward_pass.py` | runtime benchmark (all 4 setups; median + SE; writes `results/runtime.json`; `--device cpu`, `--soma-x-mode dense`, `--min-samples` for the CPU runs) |
 | `run_runtime.sh` | runs torch / JAX subprocesses and merges into `results/runtime.json` (`DEVICE=cpu`, `SOMA_X_MODES`, `MIN_SAMPLES`, `OUTPUT` for other runs) |
-| `plot_runtimes.py` | two-panel runtime figure → `figures/runtimes.{png,pdf}` |
+| `plot_runtimes.py` | two-panel runtime figure → `figures/runtimes.{png,pdf}`; `--preset cpu` → the CPU runtime and breakdown figures `figures/runtimes_cpu{,_breakdown}.{png,pdf}` |
 | `tf32_precision.py` | TF32 vertex-error emulation → `results/tf32_precision.json` |
 | `plot_tf32.py` | TF32-vs-float32 trade figure (speed + measured precision cost) → `figures/tf32.{png,pdf}` |
 | `somax_reference.py` | SOMA-X's posed meshes on seeded inputs → `results/_somax_reference.npz` (not committed; `--device cpu` without a GPU) |
