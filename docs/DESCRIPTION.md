@@ -107,9 +107,10 @@ its extra speed with an optional dependency and a plain-Kabsch rotation step
 that departs from upstream's `auto` on ill-conditioned joints: 0.69 mm max /
 1.6 µm mean against SOMA-X's meshes.
 
-These GPU figures come from the v0.3.3 port. A CPU re-run on v0.3.6 times the
-v0.3.3 code alongside, on the same machine, and finds no measurable change on
-either side. It also shows the margin is a GPU result:
+These GPU figures come from the v0.3.3 port and were re-checked on the same
+card with v0.3.6: every timing lies within ±6%, the fairness and TF32 figures
+reproduce, and the v0.3.3 code timed alongside shows no change on either side.
+A CPU run shows the margin is a GPU result:
 - on a 4-core CPU, pure JAX is 1.8× faster than SOMA-X's Warp CPU kernels at
   B=1, but 2.3–3.6× slower from B=4 on;
 - the cause is its top-8 skinning gather, which XLA:CPU materializes, so the
@@ -118,13 +119,14 @@ either side. It also shows the margin is a GPU result:
 
 Details are in [`benchmarks/README.md`](../benchmarks/README.md#cpu-section).
 
-On **peak GPU memory** — CUDA context plus requested-bytes high-water, with
-NVIDIA Warp's allocations counted on both sides — SOMA-X carries the slightly
-smaller fixed baseline (1.01 vs 1.08 GiB), but SOMA-JAX grows **3.5× more
-slowly** with batch size (0.624 vs 2.215 MiB/sample, against a 0.207 MiB/sample
-output-buffer floor). The two cross between B=32 and B=64; by B=4096 SOMA-JAX
-is 2.8× lighter (3.58 vs 9.88 GiB), and SOMA-X OOMs at B=8192 on the 16 GB card
-while every JAX pipeline still fits. See
+On **peak GPU memory** — each process's CUDA context plus its requested-bytes
+high-water, with NVIDIA Warp's allocations counted on both sides — SOMA-JAX is
+lighter at every batch: 0.45 vs 0.87 GiB at B=1, most of the gap being the
+488 MiB of per-joint RBF systems SOMA-X keeps resident without using them,
+which SOMA-JAX builds only on demand. It also grows **3.5× more slowly** with
+batch size (0.624 vs 2.215 MiB/sample, against a 0.207 MiB/sample output-buffer
+floor): by B=4096 it is 3.3× lighter (2.95 vs 9.73 GiB), and SOMA-X OOMs at
+B=8192 on the 16 GB card while every JAX pipeline still fits. See
 [`benchmarks/README.md`](../benchmarks/README.md) for the measurement method,
 the fairness checks and the precision (float32 vs TF32) discussion.
 

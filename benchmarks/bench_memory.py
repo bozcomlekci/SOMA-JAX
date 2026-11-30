@@ -34,8 +34,12 @@ Nothing here polls. Every byte is counted where it is allocated:
   column honest: SOMA-X runs with Warp's mempool disabled, so its Warp buffers
   are plain ``cudaMalloc`` and are invisible to ``torch.cuda`` counters — and
   they scale with batch, so ignoring them understates SOMA-X badly.
-* **CUDA context** — measured once with a single ``cuMemGetInfo`` read before
-  any model data is allocated. One read, not a poll.
+* **CUDA context** — measured once, before any model data is allocated, as the
+  memory the driver charges to *this process* (NVML per-process accounting),
+  net of the framework's own bytes. One read, not a poll. Other processes on
+  the GPU — a desktop running on the same card — are not counted; the
+  device-wide ``cuMemGetInfo`` reading of earlier revisions is recorded too
+  (``context_device_mib``) and is the fallback without NVML.
 
 Why not nvidia-smi: it reports what a process has *reserved* from the driver,
 so a pooling allocator inflates it — and it has to be sampled, so it both
@@ -77,10 +81,11 @@ MIB = 1024.0 ** 2
 
 
 def _device_used_mib() -> float | None:
-    """Device memory in use, read from the CUDA driver.
+    """Memory in use on the whole device, from the CUDA driver (``cuMemGetInfo``).
 
-    Used only to size the fixed CUDA-context overhead, twice per run. Two
-    reads — this is not a poller.
+    Counts every process on the GPU — a desktop compositor, a streaming server —
+    so it sizes this process's context only on an otherwise idle GPU. Kept as a
+    diagnostic next to :func:`_process_used_mib`.
     """
     try:
         lib = ctypes.CDLL("libcuda.so.1")
@@ -92,18 +97,84 @@ def _device_used_mib() -> float | None:
         return None
 
 
-def _measure_context_mib(framework_live) -> float:
+class _NvmlProcessInfo(ctypes.Structure):
+    # nvmlProcessInfo_t, the layout of nvmlDeviceGetComputeRunningProcesses_v2/_v3.
+    _fields_ = [("pid", ctypes.c_uint), ("usedGpuMemory", ctypes.c_ulonglong),
+                ("gpuInstanceId", ctypes.c_uint), ("computeInstanceId", ctypes.c_uint)]
+
+
+def _process_used_mib() -> float | None:
+    """GPU memory the driver charges to *this* process, from NVML's per-process
+    accounting (what ``nvidia-smi --query-compute-apps`` lists).
+
+    Other processes on the same GPU are not in it, so it sizes the context with a
+    desktop running on the card. The device is CUDA ordinal 0 of this process
+    (the benchmarks pin one GPU with ``CUDA_VISIBLE_DEVICES``), matched to NVML by
+    PCI bus id because NVML numbers devices without that mask. ``None`` where
+    NVML or per-process accounting is unavailable (e.g. Windows WDDM).
+    """
+    try:
+        cuda = ctypes.CDLL("libcuda.so.1")
+        nvml = ctypes.CDLL("libnvidia-ml.so.1")
+    except OSError:
+        return None
+    try:
+        dev, bus = ctypes.c_int(), ctypes.create_string_buffer(32)
+        if (cuda.cuInit(0) != 0 or cuda.cuDeviceGet(ctypes.byref(dev), 0) != 0
+                or cuda.cuDeviceGetPCIBusId(bus, 32, dev) != 0):
+            return None
+        handle = ctypes.c_void_p()
+        if (nvml.nvmlInit_v2() != 0
+                or nvml.nvmlDeviceGetHandleByPciBusId_v2(bus, ctypes.byref(handle)) != 0):
+            return None
+        query = getattr(nvml, "nvmlDeviceGetComputeRunningProcesses_v3", None) \
+            or nvml.nvmlDeviceGetComputeRunningProcesses_v2
+        for capacity in (16, 256):
+            count = ctypes.c_uint(capacity)
+            infos = (_NvmlProcessInfo * capacity)()
+            rc = query(handle, ctypes.byref(count), infos)
+            if rc == 0:
+                break
+            if rc != 7:                                  # NVML_ERROR_INSUFFICIENT_SIZE
+                return None
+        else:
+            return None
+        used = [p.usedGpuMemory for p in infos[:count.value] if p.pid == os.getpid()]
+        if not used or any(u == 0xFFFFFFFFFFFFFFFF for u in used):   # not available
+            return None
+        return sum(used) / MIB
+    except Exception:
+        return None
+    finally:
+        try:
+            nvml.nvmlShutdown()
+        except Exception:
+            pass
+
+
+def _measure_context(framework_live) -> dict:
     """Fixed per-process GPU overhead: CUDA context + framework runtime.
 
     Called once, after the backend has created its context but before any model
     data is loaded, and net of whatever the framework has already allocated. It
     does not scale with batch size; it is the y-intercept every pipeline pays
     just for being on the GPU.
+
+    ``context_mib`` is this process's own memory (:func:`_process_used_mib`), so
+    other processes on the GPU do not inflate it; the device-wide reading earlier
+    revisions used is kept as ``context_device_mib``, and is the fallback where
+    per-process accounting is unavailable (``context_method`` says which).
     """
-    used = _device_used_mib()
-    if used is None:
-        return 0.0
-    return max(0.0, used - framework_live() / MIB)
+    live = framework_live() / MIB
+    own, device = _process_used_mib(), _device_used_mib()
+    if own is not None:
+        context, method = max(0.0, own - live), "nvml-process"
+    elif device is not None:
+        context, method = max(0.0, device - live), "device-wide"
+    else:
+        context, method = 0.0, "unavailable"
+    return {"context_mib": context, "context_method": method,
+            "context_device_mib": None if device is None else max(0.0, device - live)}
 
 
 class _WarpCounter:
@@ -221,7 +292,8 @@ def _run_jax(method: str, B: int, hf: Path, soma_npz: Path,
 
     # Force backend/context creation, then size the fixed overhead.
     jax.device_put(0.0).block_until_ready()
-    context_mib = _measure_context_mib(lambda: _jax_mem("bytes_in_use"))
+    context = _measure_context(lambda: _jax_mem("bytes_in_use"))
+    context_mib = context["context_mib"]
     # Demand, counted the way torch.cuda.memory_allocated counts it: requested
     # bytes. XLA's own "bytes_in_use" is not that -- its BFC allocator hands
     # out a free chunk WHOLE when splitting it would leave less than the
@@ -286,7 +358,7 @@ def _run_jax(method: str, B: int, hf: Path, soma_npz: Path,
     return {
         "peak_mib": context_mib + tracker.peak_bytes / MIB,
         "peak_upper_mib": context_mib + (demand_peak + warp_peak) / MIB,
-        "context_mib": context_mib,
+        **context,
         "framework_peak_mib": demand_peak / MIB,
         "warp_peak_mib": warp_peak / MIB,
         "resident_mib": (demand_peak - exec_bytes) / MIB,
@@ -307,7 +379,8 @@ def _run_soma_x(B: int, hf: Path, warmup: int, run_s: float) -> dict:
     # Force context creation, then size the fixed overhead.
     torch.zeros(1, device="cuda:0")
     torch.cuda.synchronize()
-    context_mib = _measure_context_mib(torch.cuda.memory_allocated)
+    context = _measure_context(torch.cuda.memory_allocated)
+    context_mib = context["context_mib"]
     tracker = _PeakTracker(torch.cuda.memory_allocated)
     # Install before SOMA-X builds anything, so every Warp buffer is counted.
     import warp  # noqa: F401  (SOMA-X imports it anyway; make ordering explicit)
@@ -350,7 +423,7 @@ def _run_soma_x(B: int, hf: Path, warmup: int, run_s: float) -> dict:
     return {
         "peak_mib": context_mib + tracker.peak_bytes / MIB,
         "peak_upper_mib": context_mib + (torch_peak + warp_peak) / MIB,
-        "context_mib": context_mib,
+        **context,
         "framework_peak_mib": torch_peak / MIB,
         "warp_peak_mib": warp_peak / MIB,
         "iters": n,

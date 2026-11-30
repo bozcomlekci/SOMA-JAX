@@ -5,10 +5,13 @@ Reproducing (and extending) the SOMA paper's **Table 4 (Runtime performance)**
 distributed with this repo) against SOMA-X v0.3.3 on a single NVIDIA
 **RTX 5080 (16 GB)** in the `body` conda env. The port now tracks v0.3.6;
 v0.3.4–v0.3.6 changed the corrective weights and added the USD animation API,
-none of which these LBS-only timings run. They were not re-measured on a GPU;
-a [CPU re-run](#cpu-section) on v0.3.6 times the v0.3.3 code alongside and finds
-no measurable change on either side, and it shows how differently the two
-compare without a GPU. Two experiments:
+none of which these LBS-only timings run. Re-checked on the same card with the
+v0.3.6 code (December 2026): every runtime point lies within ±6% of the tables
+below, the TF32 and fairness figures reproduce, and the v0.3.3 code timed
+alongside it shows [no change on either side](#gpu-ab). The memory table is
+re-measured (it had predated a 489 MiB saving in SOMA-JAX). A
+[CPU run](#cpu-section) shows how differently the two compare without a GPU.
+Two experiments:
 
 * **Runtime** — forward-pass time & throughput vs batch size.
 * **Memory** — peak GPU memory vs batch size.
@@ -28,7 +31,7 @@ benchmarks/
   somax_reference.py      verify_fairness.py                           # fairness
                                              plot_procedural_gap.py    # rig study
   results/     runtime.json  runtime_tf32.json  memory.jsonl  tf32_precision.json
-               runtime_cpu.json  runtime_cpu_dense.json  runtime_cpu_ab.json
+               runtime_cpu.json  runtime_cpu_dense.json  runtime_cpu_ab.json  runtime_gpu_ab.json
   figures/     runtimes.{png,pdf}  memory.{png,pdf}  tf32.{png,pdf}
                procedural_rig_gap.{png,pdf}
                runtimes_cpu.{png,pdf}  runtimes_cpu_breakdown.{png,pdf}
@@ -54,7 +57,7 @@ python benchmarks/plot_runtimes.py
 python benchmarks/somax_reference.py
 python benchmarks/verify_fairness.py
 
-# memory (one FRESH subprocess per (method, batch), on an otherwise idle GPU)
+# memory (one FRESH subprocess per (method, batch); other processes on the GPU are not counted)
 bash benchmarks/run_memory.sh
 python benchmarks/plot_memory.py
 
@@ -148,7 +151,9 @@ Every asymmetry found was fixed on the SOMA-JAX side; SOMA-X runs as published.
 6. **Memory accounting**: SOMA-JAX is charged requested bytes, as torch's counter
    charges SOMA-X; SOMA-X's processes no longer carry an idle JAX backend; and
    SOMA-JAX no longer allocates a corrective network SOMA-X was told not to
-   load. See [How memory is measured](#memory-methodology).
+   load. The CUDA context is each process's own, so nothing else on the GPU
+   (a desktop on the same card) is charged to either side. See
+   [How memory is measured](#memory-methodology).
 
 Cross-pipeline agreement, agreement with SOMA-X, no-constant-folding and
 SVD non-uniqueness are checked by [`verify_fairness.py`](verify_fairness.py)
@@ -315,6 +320,35 @@ python benchmarks/tf32_precision.py                         # -> results/tf32_pr
 python benchmarks/plot_tf32.py                              # -> figures/tf32.{png,pdf}
 ```
 
+<a name="gpu-ab"></a>
+### v0.3.3 vs v0.3.6 on the RTX 5080
+
+The same before/after on the card the tables come from: old and new code of
+each side through the same harness settings (30 samples, matched float32),
+alternating new and old over three pairs:
+
+| Side | Batch | new / old, three pairs | mean | repeat spread |
+|---|---:|---|---:|---:|
+| SOMA-X v0.3.6 / v0.3.3 (Warp) | 1 | 1.00, 0.99, 0.99 | 0.99 | 0.8% |
+| | 32 | 0.99, 0.99, 1.00 | 0.99 | 0.6% |
+| | 256 | 1.02, 0.99, 1.00 | 1.00 | 2.4% |
+| | 2048 | 1.04, 0.95, 1.00 | 1.00 | 5.0% |
+| SOMA-JAX pure JAX, main / 4f3cf6b | 1 | 1.01, 1.00, 1.01 | 1.00 | 1.6% |
+| | 32 | 0.99, 0.99, 1.00 | 0.99 | 1.7% |
+| | 256 | 1.00, 1.00, 1.00 | 1.00 | 0.7% |
+| | 2048 | 1.00, 0.97, 1.01 | 0.99 | 2.9% |
+| SOMA-JAX JAX + Warp svd3, main / 4f3cf6b | 1 | 1.00, 1.00, 1.01 | 1.00 | 1.6% |
+| | 32 | 0.97, 0.94, 0.97 | 0.96 | 3.7% |
+| | 256 | 0.99, 1.00, 0.99 | 0.99 | 1.0% |
+| | 2048 | 1.00, 1.00, 1.00 | 1.00 | 0.5% |
+
+No timed path changed: every mean is within 1% of 1, except the hybrid at B=32,
+about 4% faster on the new code. The data is in
+[`results/runtime_gpu_ab.json`](results/runtime_gpu_ab.json). Re-timing the
+whole sweep on v0.3.6 put every point within ±6% of `runtime.json`, with the
+same speedups (pure JAX 2.04×, hybrid 2.70× at B=2048), so the runtime tables
+stand.
+
 <a name="cpu-section"></a>
 ## Runtime on CPU (v0.3.6, no GPU)
 
@@ -433,10 +467,11 @@ three pairs:
 
 Every ratio lies inside the spread between repeats of the same code, which
 reaches 23% here because of VM noise. Neither side's timed path changed
-measurably. The low SOMA-X mean at B=1 comes from one noisy old run. This
-supports the claim that the RTX 5080 tables describe v0.3.6, but a CPU cannot
-prove it: a change that shows up only on the GPU's code path would not appear
-here. The data is in [`results/runtime_cpu_ab.json`](results/runtime_cpu_ab.json).
+measurably. The low SOMA-X mean at B=1 comes from one noisy old run. A CPU
+cannot settle the GPU tables on its own (a change on the GPU's code path would
+not show here), so the same comparison was also run on the RTX 5080
+([above](#gpu-ab)). The data is in
+[`results/runtime_cpu_ab.json`](results/runtime_cpu_ab.json).
 
 **Memory is not re-measured on CPU.** The GPU method (the CUDA context, the
 device allocator counters, Warp's allocator) has no CPU equivalent here. For
@@ -476,17 +511,17 @@ Values in **GiB** (1 GiB = 1024 MiB). One fresh subprocess per point.
 
 | Batch | SOMA-X | full fit (pure JAX) | full fit (JAX + Warp svd3) | linear fit |
 |---:|---:|---:|---:|---:|
-| 1 | **1.01** | 1.08 | 1.07 | 1.04 |
-| 16 | **1.05** | 1.09 | 1.09 | 1.06 |
-| 32 | 1.08 | 1.10 | 1.10 | **1.07** |
-| 64 | 1.15 | 1.13 | 1.12 | **1.08** |
-| 128 | 1.29 | 1.17 | 1.16 | **1.11** |
-| 256 | 1.57 | 1.24 | 1.24 | **1.17** |
-| 512 | 2.12 | 1.40 | 1.39 | **1.27** |
-| 1024 | 3.23 | 1.71 | 1.71 | **1.48** |
-| 2048 | 5.45 | 2.33 | 2.33 | **1.90** |
-| 4096 | 9.88 | 3.58 | 3.58 | **2.73** |
-| 8192 | **OOM** | 6.07 | 6.09 | **4.41** |
+| 1 | 0.87 | 0.45 | 0.45 | **0.41** |
+| 16 | 0.90 | 0.46 | 0.46 | **0.44** |
+| 32 | 0.93 | 0.47 | 0.47 | **0.44** |
+| 64 | 1.00 | 0.50 | 0.50 | **0.46** |
+| 128 | 1.14 | 0.54 | 0.54 | **0.49** |
+| 256 | 1.42 | 0.61 | 0.61 | **0.54** |
+| 512 | 1.97 | 0.77 | 0.77 | **0.64** |
+| 1024 | 3.08 | 1.08 | 1.08 | **0.85** |
+| 2048 | 5.30 | 1.70 | 1.70 | **1.27** |
+| 4096 | 9.73 | 2.95 | 2.95 | **2.11** |
+| 8192 | **OOM** | 5.45 | 5.46 | **3.78** |
 
 Every batch from 1 to 8192, with each total decomposed, is in
 [`results/memory.jsonl`](results/memory.jsonl).
@@ -495,15 +530,16 @@ Every batch from 1 to 8192, with each total decomposed, is in
 
 ### Memory conclusions
 
-* **SOMA-X starts lighter; SOMA-JAX grows far more slowly.** SOMA-X carries the
-  smaller fixed baseline (1.01 vs 1.08 GiB at B=1, 64 MiB lighter than the
-  full fit and 23 MiB lighter than the linear fit) and wins below the
-  crossover, which the measured points bracket **between B=32 and B=64** for
-  the full fit (at 32 SOMA-X is 18 MiB lighter, at 64 it is 26 MiB heavier)
-  and between B=16 and B=32 for the linear fit. Above it
-  SOMA-JAX pulls away — **2.3× lighter at B=2048, 2.8× at B=4096** (3.58 vs
-  9.88 GiB) — and SOMA-X **OOMs at B=8192** on the 16 GB card (a 2.8 GiB Warp
-  allocation fails) while every JAX pipeline still fits.
+* **SOMA-JAX is lighter at every batch and grows far more slowly.** At B=1 the
+  full fit needs 0.45 GiB to SOMA-X's 0.87 (1.9× less), the linear fit 0.41.
+  Most of that gap is SOMA-X's 488 MiB of per-joint RBF systems, which its
+  inference never reads and SOMA-JAX builds only on demand
+  ([below](#memory-baseline)). With batch SOMA-JAX pulls further away —
+  **3.1× lighter at B=2048, 3.3× at B=4096** (2.95 vs 9.73 GiB) — and SOMA-X
+  **OOMs at B=8192** on the 16 GB card (a 2.8 GiB Warp allocation fails) while
+  every JAX pipeline still fits. (Earlier revisions of this table, measured
+  while SOMA-JAX still kept those RBF systems resident, had SOMA-X lighter up
+  to B=32.)
 * **The difference at scale is marginal cost per sample.** Least-squares over
   B ≥ 1024: **2.215 MiB/sample** for SOMA-X against **0.624** for SOMA-JAX's
   full fit — **3.5× less** — and 0.418 for the linear fit. The output buffer
@@ -516,16 +552,16 @@ Every batch from 1 to 8192, with each total decomposed, is in
   when its refcount drops, leaving many `(B, V, 3)` intermediates simultaneously
   live; SOMA-X's Warp kernels add their own `(B, V, 3)` buffers on top
   (1.43 GiB at B=2048, measured).
-* **The two full-fit pipelines are memory-identical**: their requested bytes
-  match to 0.2 MiB below B=8192 (the 2–4 MiB differences in the totals are the
-  spread of the context reading) and differ by 12 MiB at it. The Warp `svd3` kernel receives XLA's buffers through
-  the FFI and allocates nothing of its own — measured `warp_peak_mib = 0` for
-  the hybrid row — so its speed costs no memory.
-* **`linear` is the lightest JAX row, but not by much at small batch**: 41 MiB
+* **The two full-fit pipelines are memory-identical**: their totals match to
+  0.2 MiB below B=8192 and differ by 12 MiB at it. The Warp `svd3` kernel
+  receives XLA's buffers through the FFI and allocates nothing of its own —
+  measured `warp_peak_mib = 0` for the hybrid row — so its speed costs no
+  memory.
+* **`linear` is the lightest JAX row, but not by much at small batch**: 37 MiB
   under full fit at B=1, then one `(B, V, 3)` temporary less per sample. It
-  still carries the full `SkeletonTransfer` it never uses (488 MiB of RBF
-  factors, [below](#memory-baseline)), because `SOMALayer.__init__` builds it,
-  as upstream's constructor does.
+  still builds the `SkeletonTransfer` it never uses, because
+  `SOMALayer.__init__` builds it as upstream's constructor does, but that now
+  costs only the sparse regression matrix, not the RBF systems.
 
 <a name="memory-methodology"></a>
 ### How memory is measured (and why not nvidia-smi)
@@ -537,7 +573,7 @@ Nothing here polls. Every byte is counted where it is requested:
 | XLA | resident: `jax.live_arrays()`; per execution: the temp and output buffers from `Compiled.memory_analysis()`, plus the loaded executable's generated code | exact — XLA's buffer assignment is static |
 | PyTorch | `torch.cuda.memory_allocated()` / `max_memory_allocated()`, reset every iteration | exact requested bytes (512-byte rounding) |
 | NVIDIA Warp | counting allocator installed via `wp.set_device_allocator` | exact, wraps and delegates to the allocator Warp was already using |
-| CUDA context | one `cuMemGetInfo` read before model data loads | fixed, does not scale with batch; read device-wide, so the GPU must otherwise be idle |
+| CUDA context | one read before model data loads: the memory the driver charges to this process (NVML per-process accounting), net of the framework's own bytes | fixed, does not scale with batch; other processes on the GPU (a desktop on the same card) are not counted |
 
 **Why not XLA's own allocator counter.** `memory_stats()["bytes_in_use"]` counts
 what XLA's BFC allocator has handed out, and BFC hands out a free chunk *whole*
@@ -546,13 +582,27 @@ fresh 66.7 MiB arrays — the size of the three largest RBF systems below, each
 stored as `A` and its LU factor — occupy 578.7 MiB of `bytes_in_use` against
 400.5 MiB requested. torch's caching allocator splits at ≤ 1 MiB granularity,
 so its counter is effectively requested bytes. Reading XLA's would charge
-SOMA-JAX 132 MiB of allocator slack that SOMA-X is never charged, while missing
-the loaded executable altogether: XLA embeds the forward's closed-over model
-constants in its generated code (49.6 MiB here), where neither counter sees it.
-The harness charges that whole executable to SOMA-JAX — conservatively, since
-SOMA-X's kernel code is not counted on its side — and still records the
-allocator view in every JAX row (`xla_bytes_in_use_peak_mib`, 82–92 MiB above
-the reported figure). Earlier revisions of this page used the allocator view.
+SOMA-JAX allocator slack that SOMA-X is never charged (132 MiB while the RBF
+systems were resident), while missing the loaded executable altogether: XLA
+embeds the forward's closed-over model constants in its generated code
+(49.6 MiB here), where neither counter sees it. The harness charges that whole
+executable to SOMA-JAX — conservatively, since SOMA-X's kernel code is not
+counted on its side — and still records the allocator view in every JAX row
+(`xla_bytes_in_use_peak_mib`, between 80 MiB below and 92 MiB above the
+reported model memory). Earlier revisions of this page used the allocator view.
+
+**Why per-process context.** The context is the fixed cost of a process on the
+GPU, so it is read from NVML's per-process accounting — the figure
+`nvidia-smi --query-compute-apps` lists — rather than device-wide. Earlier
+revisions read `cuMemGetInfo` (total − free), which counts every process on the
+card and so needed an idle GPU, and charged each pipeline whatever else the
+device held: SOMA-X read 470 and SOMA-JAX 434 MiB then, against 318 and 282 MiB
+per process now — the same 152 MiB on both sides. Measured in-process,
+the device's used memory grows by the per-process figure plus 2–5 MiB when a
+context is created, so nothing a process costs is left out. Each row keeps the
+device-wide reading as `context_device_mib` and names the method in
+`context_method`; without NVML (e.g. under Windows WDDM) the harness falls back
+to the device-wide read.
 
 **Warp is the part that makes SOMA-X's column honest.** SOMA-X runs with Warp's
 memory pool disabled (`third_party/SOMA-X/soma/_warp_utils.py`), so its Warp
@@ -573,7 +623,7 @@ than for memory it uses, and it has to be *sampled*, so it both jitters and can
 miss short-lived peaks. (Disabling either pool was not an option — that would
 stop measuring the pipeline a real user gets.) The one environment override is
 `XLA_PYTHON_CLIENT_PREALLOCATE=false`: JAX's default grabs 75% of the card up
-front, which the device-wide context read would then count as context.
+front, which the context read would then count as context.
 
 **Combining two allocators.** `peak(a + b) ≠ peak(a) + peak(b)`, so the
 combined high-water is sampled at every Warp alloc/free event (reading the
@@ -602,32 +652,27 @@ the benchmark builds SOMA-X with `correctives_model_path=None`); it now holds
 
 | Component | SOMA-X | SOMA-JAX (full fit) |
 |---|---:|---:|
-| CUDA context + framework runtime | 470 MiB | 434–438 MiB |
-| Resident model data | 567 MiB | 593 MiB |
-| — of which the per-joint RBF systems (`A` + LU) | 488 MiB | 488 MiB |
+| CUDA context + framework runtime (per process) | 318 MiB | 282 MiB |
+| Resident model data | 567 MiB | 104 MiB |
+| — of which the per-joint RBF systems (`A` + LU) | 488 MiB | — (built on first access) |
 | Compiled executable (code + embedded constants) | not counted | 50 MiB |
-| Per-call temporaries + output | 2 MiB | 22 MiB |
-| **Total** | **1039 MiB** | **1098–1102 MiB** |
+| Per-call temporaries + output (+ Warp, SOMA-X) | 2 MiB | 22 MiB |
+| **Total** | **887 MiB** | **458 MiB** |
 
-In these measurements both sides keep the per-joint RBF systems resident:
-upstream's `SkeletonTransfer` retains its `RadialBasisFunction` objects — each
+Upstream's `SkeletonTransfer` keeps its `RadialBasisFunction` objects — each
 holding the system matrix `A` and its LU factorisation; the three largest
 systems are 4183 × 4183, 66.7 MiB per array — after building the sparse
-regression matrix that inference actually uses, and SOMA-JAX mirrored those
-attributes. They are 44–47% of either baseline. The JAX context reading varies
-by ±2 MiB between processes.
-
-> **Since these measurements** SOMA-JAX builds the per-joint
-> `RadialBasisFunction` objects only on first access
-> (`SkeletonTransfer.joint_pos_regressors`, used solely by the
-> `use_sparse_rbf_matrix=False` path), and computes the `(J, V)` matrix on the
-> host with NumPy/SciPy — the same float32 system and LAPACK `getrf`, matching
-> upstream to 2.6e-14 in float64 — instead of as eager JAX ops that recompiled
-> per support size (about a minute of layer construction on CPU, now seconds).
-> On the default matrix path the 488 MiB row therefore no longer applies to
-> SOMA-JAX; reading `layer.skeleton_transfer.joint_pos_regressors` once restores
-> upstream's footprint for a like-for-like measurement. The table has not been
-> re-measured on the GPU since.
+regression matrix that inference actually uses. They are 488 MiB, 55% of
+SOMA-X's baseline. SOMA-JAX builds them only on first access
+(`SkeletonTransfer.joint_pos_regressors`, used solely by the
+`use_sparse_rbf_matrix=False` path) and computes the `(J, V)` matrix on the
+host with NumPy/SciPy — the same float32 system and LAPACK `getrf`, matching
+upstream to 2.6e-14 in float64. Reading
+`layer.skeleton_transfer.joint_pos_regressors` once restores upstream's
+footprint, adding 489 MiB to every JAX row, for a like-for-like measurement;
+everything else matches the earlier, RBF-resident measurement to 0.01 MiB at
+every batch. The context reads 318.0 MiB in every SOMA-X process and 282.0 MiB
+in every SOMA-JAX one.
 
 <a name="fairness-verification"></a>
 ## Fairness verification
@@ -707,7 +752,7 @@ rig and makes it the default, as upstream does
 | `plot_tf32.py` | TF32-vs-float32 trade figure (speed + measured precision cost) → `figures/tf32.{png,pdf}` |
 | `somax_reference.py` | SOMA-X's posed meshes on seeded inputs → `results/_somax_reference.npz` (not committed; `--device cpu` without a GPU) |
 | `verify_fairness.py` | fairness checks (shared `_build_fair_pipeline`; the Warp-hybrid checks need a CUDA GPU, the rest run on CPU) |
-| `bench_memory.py` | memory benchmark (context + requested-bytes high-water incl. Warp; one fresh subprocess per point) |
+| `bench_memory.py` | memory benchmark (per-process CUDA context + requested-bytes high-water incl. Warp; one fresh subprocess per point) |
 | `run_memory.sh` | memory sweep → `results/memory.jsonl` |
 | `plot_memory.py` | single-panel memory figure (GiB) → `figures/memory.{png,pdf}` |
 | `plot_procedural_gap.py` | upstream procedural vs legacy rig study → `figures/procedural_rig_gap.{png,pdf}` |
