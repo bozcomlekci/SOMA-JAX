@@ -116,7 +116,7 @@ def main():
                   frameon=False, fontsize=6.4, handletextpad=0.4)
         fig.suptitle("SOMA forward-pass peak GPU memory (RTX 5080)",
                      fontsize=9, y=0.985)
-        ax.set_title("CUDA context + requested-bytes high-water, Warp included",
+        ax.set_title("per-process CUDA context + requested-bytes high-water, Warp included",
                      fontsize=6.8, color="0.35", pad=3)
 
         out = REPO / "benchmarks" / "figures"
