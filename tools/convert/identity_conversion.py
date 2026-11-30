@@ -138,7 +138,7 @@ def bind_pose_vertices(layer: Any, identity_coeffs, scale_params, global_scale) 
     kw = dict(bind_transforms=binds, absolute_pose=True, apply_correctives=False)
     scaled = layer.pose_arrays(R, zeros, rest, joints, bone_scales=scale_params, **kw).vertices
     neutral = layer.pose_arrays(R, zeros, rest, joints,
-                         bone_scales=neutral_scale_params(layer, B), **kw).vertices
+                                bone_scales=neutral_scale_params(layer, B), **kw).vertices
     return rest + scaled - neutral
 
 

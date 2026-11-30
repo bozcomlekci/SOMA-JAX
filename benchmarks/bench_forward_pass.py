@@ -106,6 +106,22 @@ def _cpu_model() -> str | None:
     return platform.processor() or None
 
 
+def _cpu_cores() -> int | None:
+    """Physical cores (distinct physical id / core id pairs), or None off Linux.
+    ``os.cpu_count()`` counts logical CPUs, twice this with SMT."""
+    try:
+        cores, phys = set(), None
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("physical id"):
+                    phys = line.split(":", 1)[1].strip()
+                elif line.startswith("core id"):
+                    cores.add((phys, line.split(":", 1)[1].strip()))
+        return len(cores) or None
+    except OSError:
+        return None
+
+
 def _env(device: str) -> dict:
     """What produced the numbers: hardware, library versions, code versions.
 
@@ -115,7 +131,7 @@ def _env(device: str) -> dict:
     import importlib.metadata as md
     import platform
     env = {"device": device, "python": platform.python_version(),
-           "cpu": _cpu_model(), "cpu_count": os.cpu_count()}
+           "cpu": _cpu_model(), "cpu_count": os.cpu_count(), "cpu_cores": _cpu_cores()}
     for dist in ("jax", "jaxlib", "torch", "warp-lang", "numpy"):
         try:
             env[dist] = md.version(dist)

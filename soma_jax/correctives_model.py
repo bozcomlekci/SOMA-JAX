@@ -617,6 +617,14 @@ _TORCH_STORAGE_DTYPES = {
 }
 
 
+def _torch_checks_sparse_invariants() -> bool:
+    """Whether the caller has ``torch.sparse.check_sparse_tensor_invariants`` on.
+    Looked up without importing torch: without torch it cannot be on."""
+    import sys
+    torch = sys.modules.get("torch")
+    return bool(torch is not None and torch.sparse.check_sparse_tensor_invariants.is_enabled())
+
+
 def read_torch_checkpoint(path) -> dict:
     """Read a ``torch.save`` checkpoint of plain values and tensors with NumPy.
 
@@ -662,9 +670,26 @@ def read_torch_checkpoint(path) -> dict:
         def rebuild_sparse(layout, data):
             if layout != "torch.sparse_coo":
                 raise pickle.UnpicklingError(f"{path}: unsupported sparse layout {layout}")
-            indices, values, size = data[0], data[1], tuple(data[2])
+            indices = np.asarray(data[0], np.int64)
+            values, size = data[1], tuple(int(s) for s in data[2])
+            # torch.load accepts out-of-range and negative indices unless
+            # torch.sparse.check_sparse_tensor_invariants is on, and to_dense()
+            # then drops those entries; here a negative index would land on
+            # another row. Refuse both rather than load corrupted weights.
+            n_sparse = indices.shape[0] if indices.ndim == 2 else -1
+            if not 0 < n_sparse <= len(size) or (indices.size and (
+                    (indices < 0).any()
+                    or (indices >= np.asarray(size[:n_sparse])[:, None]).any())):
+                raise RuntimeError(
+                    f"{path}: sparse tensor indices do not fit its size {size}")
+            # Duplicate indices are summed, as to_dense() sums them; torch's
+            # invariant check rejects them in a tensor marked coalesced.
+            if (len(data) > 3 and data[3] and _torch_checks_sparse_invariants()
+                    and np.unique(indices.T, axis=0).shape[0] < indices.shape[1]):
+                raise RuntimeError(
+                    f"{path}: sparse tensor marked coalesced has duplicate indices")
             dense = np.zeros(size, values.dtype)
-            np.add.at(dense, tuple(np.asarray(indices, np.int64)), values)
+            np.add.at(dense, tuple(indices), values)
             return dense
 
         allowed = {

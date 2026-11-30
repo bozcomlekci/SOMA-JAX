@@ -43,8 +43,15 @@ def _gl_works() -> str | None:
 
 def test_download_assets_check_minimal():
     need_assets(*UPSTREAM_ASSETS)
-    out = _run(REPO / "tools" / "download_assets.py", "--check", "--minimal")
-    assert "all assets present and verified" in out
+    script = REPO / "tools" / "download_assets.py"
+    # The report is logged (stderr), as upstream's tools log; -q keeps only problems.
+    proc = subprocess.run([sys.executable, str(script), "--check", "--minimal"],
+                          capture_output=True, text=True, timeout=600, cwd=REPO)
+    assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
+    assert "all assets present and verified" in proc.stderr
+    quiet = subprocess.run([sys.executable, str(script), "-q", "--check", "--minimal"],
+                           capture_output=True, text=True, timeout=600, cwd=REPO)
+    assert quiet.returncode == 0 and not quiet.stdout and not quiet.stderr
 
 
 def test_vis_mesh_export(tmp_path):

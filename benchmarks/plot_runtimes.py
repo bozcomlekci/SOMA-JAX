@@ -177,7 +177,16 @@ def _cpu_title(results: dict, base: str) -> str:
         return base
     cpu = re.sub(r"\((R|TM)\)|\bProcessor\b|\bCPU\b", "", env["cpu"])
     cpu = re.sub(r"\s+", " ", cpu).strip()
-    return f"{base} ({cpu}, {env.get('cpu_count', '?')} cores, no GPU)"
+    # cpu_count is os.cpu_count(): logical CPUs, not cores. Results that also
+    # record cpu_cores (physical) get both; older ones only the logical count.
+    logical, cores = env.get("cpu_count"), env.get("cpu_cores")
+    if cores and logical and cores != logical:
+        count = f"{cores} cores, {logical} threads"
+    elif cores or logical:
+        count = f"{cores} cores" if cores else f"{logical} logical CPUs"
+    else:
+        count = "? cores"
+    return f"{base} ({cpu}, {count}, no GPU)"
 
 
 def _cpu_key(results: dict) -> str:
