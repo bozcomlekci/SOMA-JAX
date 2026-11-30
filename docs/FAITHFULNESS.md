@@ -57,6 +57,14 @@ Each row runs upstream's torch implementation and the JAX one on identical
 input. Figures are measured maxima; the tests assert looser bounds so they hold
 across BLAS and driver versions.
 
+The shipped figures below were measured on CPU with Python 3.12, jaxlib 0.12,
+torch 2.10 and numpy 2.5, and they move with the environment. A second run of
+the same tests (Python 3.10, jaxlib 0.6.2, torch 2.11, numpy 1.26, Ryzen 9
+9950X) measured up to 3.4 µm / 4.2 µm (vertex / joint) for the mid-LOD forward,
+1.8 / 2.5 µm at low LOD and 1.7 / 1.3 µm at xlo, and up to 4.3 µm / 10.9 µm for
+the prepare-once workflow (the global-scale case). The hand layer and pose
+inversion figures matched to the digits given.
+
 ### The body forward
 
 **Shipped** (`test_forward_matches_upstream`): `SOMALayer.from_upstream_assets(lod=…,
@@ -153,7 +161,7 @@ modes agree to the same order. Upstream's own six tests pass on the stand-ins.
 | Component | Test | Agreement |
 |---|---|---|
 | `rotvec_to_matrix` / `matrix_to_rotvec` (v0.3.6), `align_vectors`, quaternions | **shipped** `test_transforms_match_upstream` | ≤2e-6 (rotation vectors, tiny angles and the zero rotation included), ≤1e-5 (`align_vectors`, all three methods); 5e-18 in float64 for the rotation vectors |
-| corrective checkpoint, read without torch | **shipped** `test_correctives_checkpoint_reads_without_torch` | every tensor bit-identical to `torch.load` |
+| corrective checkpoint, read without torch | **shipped** `test_correctives_checkpoint_reads_without_torch`, `test_checkpoint_reader_sparse_validation` | every tensor bit-identical to `torch.load`; sparse indices outside the tensor's size are refused (`torch.load` keeps them unless its invariant check is on, and `to_dense()` drops them), duplicates summed as `to_dense()` sums them |
 | NPZ export (`export_soma_npz`, v0.3.6 `resolve_joint_orient`) | **shipped** `test_npz_export_is_upstreams` | the fields of upstream's export, both rigs; each side reads the other's file |
 | `align_vectors` (`auto`, `kabsch`, `newton-schulz`) | `test_soma_x_parity.py`, `test_rotation_alignment.py` | ≤3e-15 in float64; in float32 against upstream's float64, ≤4e-7 on generic correspondences and ≤3e-6 on near-planar (rank-deficient) ones |
 | refit alignment `_align_vectors_auto` | `test_rotation_alignment.py` | ≤2.4e-7 forward; gradients equal torch's, including rank-deficient and zero covariances |
@@ -305,6 +313,11 @@ evidently intends.
 * **Negative-index roots.** Upstream's torch indexing treats a parent id of `-1`
   as "the last joint" in several helpers; SOMA-JAX treats it as a root, as the
   self-parented convention upstream's own assets use.
+* **A stray `allow_pickle` entry in exported NPZ files.** Upstream's
+  `io.export_soma_npz` calls `np.savez_compressed(path, allow_pickle=False, …)`;
+  numpy before 2.x has no such parameter there and saves the keyword as an
+  extra array named `allow_pickle`. SOMA-JAX's export writes only the motion
+  fields; the parity test drops the stray entry where the installed numpy adds it.
 
 Fixed upstream since v0.3.3, and done right here before: `PoseInversion`'s
 default low-LOD layer import (`from .body import SOMALayer` inside

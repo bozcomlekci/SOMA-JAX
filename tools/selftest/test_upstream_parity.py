@@ -10,6 +10,7 @@ quotes the measured figures.
 from __future__ import annotations
 
 import collections
+import inspect
 import os
 import sys
 from pathlib import Path
@@ -352,6 +353,34 @@ def test_correctives_checkpoint_reads_without_torch(up):
             assert got[key] == value, key
 
 
+def test_checkpoint_reader_sparse_validation(up, tmp_path):
+    """Sparse tensors read as torch.load + to_dense() reads them; indices that do
+    not fit the size are refused (torch would drop or misplace them), and a
+    coalesced flag over duplicates is refused where torch's invariant check is on."""
+    from soma_jax.correctives_model import read_torch_checkpoint
+    torch = up.torch
+    path = tmp_path / "sparse.pt"
+
+    def save(indices, size, coalesced=False):
+        t = torch.sparse_coo_tensor(torch.tensor(indices), torch.ones(len(indices[0])), size,
+                                    is_coalesced=coalesced, check_invariants=False)
+        torch.save({"W": t}, path)
+
+    for indices in ([[0, 1], [1, 0]], [[0, 0], [1, 1]]):            # distinct, duplicates
+        save(indices, (2, 2))
+        ref = torch.load(path, weights_only=True)["W"].to_dense().numpy()
+        np.testing.assert_array_equal(read_torch_checkpoint(path)["W"], ref)
+    for indices in ([[-1, 1], [1, 0]], [[2, 1], [1, 0]]):           # negative, out of range
+        save(indices, (2, 2))
+        with pytest.raises(RuntimeError, match="do not fit"):
+            read_torch_checkpoint(path)
+    save([[0, 0], [1, 1]], (2, 2), coalesced=True)
+    read_torch_checkpoint(path)                                        # torch's default accepts
+    with torch.sparse.check_sparse_tensor_invariants():
+        with pytest.raises(RuntimeError, match="coalesced"):
+            read_torch_checkpoint(path)
+
+
 def test_npz_export_is_upstreams(up, tmp_path):
     """tools/conversion_utils.export_soma_npz (v0.3.6's resolve_joint_orient
     path) writes what upstream's writes, and each side reads the other's file."""
@@ -376,6 +405,10 @@ def test_npz_export_is_upstreams(up, tmp_path):
         jax_cu.export_soma_npz(str(b), R.numpy(), transl, j_layer, output_unit="meters",
                                identity_coeffs=np.zeros((1, 128), np.float32))
         ua, jb = dict(np.load(a, allow_pickle=True)), dict(np.load(b, allow_pickle=True))
+        if "allow_pickle" not in inspect.signature(np.savez_compressed).parameters:
+            # Upstream's io.export_soma_npz calls savez_compressed(..., allow_pickle=False);
+            # numpy < 2 has no such parameter and stores the keyword as an array.
+            assert not ua.pop("allow_pickle")
         assert set(ua) == set(jb)
         for key in ua:
             if ua[key].dtype.kind in "fc":

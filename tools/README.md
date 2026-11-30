@@ -33,7 +33,7 @@ import — the ports do what the code intends; see
 | `conversion_utils.py`, `soma_rig_assets.py`, `logging_utils.py` | same names | helpers the tools share |
 | `vis_pyrender.py` | `vis_pyrender.py` | PyRender helpers, vendored unchanged |
 | `make_teaser.py` | `make_teaser.py` | README teaser compositor, vendored (import path only) |
-| `download_assets.py` | `download_assets.py` | upstream's HuggingFace asset download (`--target-dir`, `--revision`). Without them it fetches what the checkout lacks — any submodule asset that is missing or a Git LFS pointer stub (from the pinned upstream commit, sha256-verified, standard library only) and `GarmentMeasurements/point.npz`; `--check` reports, `--minimal` / `--only` narrow it (`docs/INSTALL.md` §4) |
+| `download_assets.py` | `download_assets.py` | upstream's HuggingFace asset download (`--target-dir`, `--revision`). Without them it fetches what the checkout lacks — any submodule asset that is missing or a Git LFS pointer stub (from the pinned upstream commit, sha256-verified, standard library only) and `GarmentMeasurements/point.npz`; `--check` reports, `--minimal` / `--only` narrow it (`docs/INSTALL.md` §4); upstream's `--log-level` / `-v` / `-q` set the verbosity |
 
 Arguments follow upstream's, with two kinds of difference: defaults that point
 at upstream's `./assets` (`--data-root`, `--motion-file`, `--hand-asset`)

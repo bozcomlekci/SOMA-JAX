@@ -53,6 +53,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import logging
 import os
 import subprocess
 import sys
@@ -62,6 +63,14 @@ import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Upstream's verbosity flags (--log-level / -v / -q) and logging setup; the
+# helper is stdlib-only, so the script still runs before anything is installed.
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from logging_utils import add_logging_args, configure_logging  # noqa: E402
+
+logger = logging.getLogger(__name__)
 
 
 def _load_assets_module():
@@ -108,7 +117,7 @@ def download_assets(target_dir=None, revision="main"):
         Path to the downloaded assets directory.
     """
     path = A.get_assets_dir(revision=revision, cache_dir=target_dir)
-    print(f"Assets downloaded to: {path}")
+    logger.info(f"Assets downloaded to: {path}")
     return path
 
 
@@ -151,6 +160,7 @@ def parse_args():
                    help="maintainers: print soma_jax/assets.py's SOMA_X_COMMIT and "
                         "SOMA_X_ASSET_FILES for a submodule commit (default: the "
                         "checked-out one) and exit")
+    add_logging_args(p)
     return p.parse_args()
 
 
@@ -189,6 +199,12 @@ def _submodule_commit() -> str:
     return A.SOMA_X_COMMIT
 
 
+def _emit(line: str) -> None:
+    """Machine-readable stdout: the --print-table block is Python source to paste
+    into soma_jax/assets.py, so it stays on stdout; messages go through logging."""
+    sys.stdout.write(line + "\n")
+
+
 def print_table(commit: str) -> int:
     """Print the ``SOMA_X_COMMIT`` / ``SOMA_X_ASSET_FILES`` block for ``commit``.
 
@@ -199,7 +215,7 @@ def print_table(commit: str) -> int:
         commit = _git("rev-parse", f"{commit}^{{commit}}").stdout.decode().strip()
         listing = _git("ls-tree", "-r", "-l", commit, "assets/").stdout.decode()
     except (OSError, subprocess.SubprocessError) as e:
-        print(f"cannot read the submodule at {commit}: {e}", file=sys.stderr)
+        logger.error(f"cannot read the submodule at {commit}: {e}")
         return 1
     rows = []
     for line in listing.splitlines():
@@ -216,11 +232,11 @@ def print_table(commit: str) -> int:
             rows.append((rel, fields["oid"].split(":", 1)[1], int(fields["size"]), True))
         else:
             rows.append((rel, hashlib.sha256(data).hexdigest(), len(data), False))
-    print(f'SOMA_X_COMMIT = "{commit}"')
-    print("SOMA_X_ASSET_FILES = {")
+    _emit(f'SOMA_X_COMMIT = "{commit}"')
+    _emit("SOMA_X_ASSET_FILES = {")
     for rel, sha, size, is_lfs in sorted(rows):
-        print(f'    "{rel}": (\n        "{sha}", {size}, {is_lfs}),')
-    print("}")
+        _emit(f'    "{rel}": (\n        "{sha}", {size}, {is_lfs}),')
+    _emit("}")
     return 0
 
 
@@ -259,7 +275,7 @@ def _fetch(url: str, dest: Path, sha256: str | None = None, size: int | None = N
                         h.update(chunk)
                         done += len(chunk)
                         if total and done >= mark:
-                            print(f"    {_human(done)} / {_human(total)}", flush=True)
+                            logger.info(f"    {_human(done)} / {_human(total)}")
                             mark += step
             if size and done != size:
                 raise ValueError(f"received {done} bytes, expected {size}")
@@ -298,7 +314,7 @@ def download_hf(repo_id: str, revision: str, filename: str, out_dir: Path,
     Uses ``huggingface_hub`` when installed, plain HTTPS otherwise.
     """
     target = out_dir / filename
-    print(f"  from {repo_id}@{revision[:8]} (HuggingFace) ...", flush=True)
+    logger.info(f"  from {repo_id}@{revision[:8]} (HuggingFace) ...")
     try:
         from huggingface_hub import hf_hub_download
     except ImportError:
@@ -336,12 +352,12 @@ def download_submodule_file(rel: str, target: Path, commit: str) -> None:
     ]
     errors = []
     for label, url, headers in sources:
-        print(f"  from {label} ({_human(size) if size else '?'}) ...", flush=True)
+        logger.info(f"  from {label} ({_human(size) if size else '?'}) ...")
         try:
             _fetch(url, target, sha256=sha256, size=size, headers=headers)
             return
         except RuntimeError as e:
-            print(f"    {label} failed: {e}")
+            logger.warning(f"    {label} failed: {e}")
             errors.append(f"{label}: {e}")
     raise RuntimeError("; ".join(errors))
 
@@ -375,21 +391,21 @@ def check(files) -> int:
     missing, corrupt, stubs = [], [], []
     roots = A.env_asset_roots()
     if roots:
-        print(f"${A.ASSETS_ENV_VAR}: " + os.pathsep.join(str(r) for r in roots))
+        logger.info(f"${A.ASSETS_ENV_VAR}: " + os.pathsep.join(str(r) for r in roots))
 
-    print("assets:")
+    logger.info("assets:")
     for rel in files:
         state, path = _status(rel)
         if state == "lfs-stub":
-            print(f"  [LFS-STUB] {rel}  ({path} is a Git LFS pointer, not the data)")
+            logger.warning(f"  [LFS-STUB] {rel}  ({path} is a Git LFS pointer, not the data)")
             stubs.append(rel)
             continue
         if state == "stale":
-            print(f"  [STALE   ] {rel}  ({path} is another release's file)")
+            logger.warning(f"  [STALE   ] {rel}  ({path} is another release's file)")
             stubs.append(rel)
             continue
         if state != "ok":
-            print(f"  [MISSING ] {rel}")
+            logger.warning(f"  [MISSING ] {rel}")
             missing.append(rel)
             continue
         origin = "submodule" if str(A.SUBMODULE_ASSETS) in str(path) else "download"
@@ -397,29 +413,30 @@ def check(files) -> int:
         if sha is not None and origin == "download":
             digest = _sha256(path)
             if digest != sha:
-                print(f"  [CORRUPT ] {rel}  ({origin}) sha256 {digest[:12]}... != {sha[:12]}...")
+                logger.warning(f"  [CORRUPT ] {rel}  ({origin}) sha256 {digest[:12]}... != {sha[:12]}...")
                 corrupt.append(rel)
                 continue
-            print(f"  [ok      ] {rel}  ({origin}, sha256 verified)")
+            logger.info(f"  [ok      ] {rel}  ({origin}, sha256 verified)")
         else:
-            print(f"  [ok      ] {rel}  ({origin})")
+            logger.info(f"  [ok      ] {rel}  ({origin})")
 
     if stubs:
-        print("\n  Git LFS stubs or another release's files. Either")
-        print("  -> git lfs install && git submodule foreach --recursive git lfs pull")
-        print("  -> python tools/download_assets.py           (no git-lfs needed)")
+        logger.warning("\n  Git LFS stubs or another release's files. Either")
+        logger.warning("  -> git lfs install && git submodule foreach --recursive git lfs pull")
+        logger.warning("  -> python tools/download_assets.py           (no git-lfs needed)")
     if missing:
-        print("\n  -> git submodule update --init --recursive   (for vendored assets)")
-        print("  -> python tools/download_assets.py           (for the rest)")
+        logger.warning("\n  -> git submodule update --init --recursive   (for vendored assets)")
+        logger.warning("  -> python tools/download_assets.py           (for the rest)")
     if corrupt:
-        print("\n  -> python tools/download_assets.py --force   (re-download corrupt files)")
+        logger.warning("\n  -> python tools/download_assets.py --force   (re-download corrupt files)")
     if not (missing or corrupt or stubs):
-        print("\nall assets present and verified.")
+        logger.info("\nall assets present and verified.")
     return 1 if (missing or corrupt or stubs) else 0
 
 
 def main():
     args = parse_args()
+    configure_logging(args)
     if args.print_table is not None:
         sys.exit(print_table(args.print_table))
     if args.target_dir is not None or args.revision is not None:
@@ -460,52 +477,52 @@ def main():
         existing = A.resolve(filename, required=False)
         if existing and not args.force:
             if _sha256(existing) != sha256:
-                print(f"{filename}: present at {existing} but CHECKSUM MISMATCH — re-downloading")
+                logger.warning(f"{filename}: present at {existing} but CHECKSUM MISMATCH — re-downloading")
             else:
-                print(f"Skipping {filename} (present at {existing}; --force to re-download)")
+                logger.info(f"Skipping {filename} (present at {existing}; --force to re-download)")
                 continue
-        print(f"\n{filename}: {description}")
+        logger.info(f"\n{filename}: {description}")
         try:
             download_hf(A.HF_REPO_ID, A.HF_REVISION, filename, out_dir, sha256, size)
         except Exception as e:  # noqa: BLE001 — report every failure, then continue
-            print(f"  Failed: {e}")
-            print(f"  Download manually to {target} — see docs/INSTALL.md §4.2")
+            logger.error(f"  Failed: {e}")
+            logger.error(f"  Download manually to {target} — see docs/INSTALL.md §4.2")
             failures.append(filename)
             continue
-        print(f"  sha256 OK — saved to {target}")
+        logger.info(f"  sha256 OK — saved to {target}")
 
     pending = [rel for rel in files if rel not in hf_names
                and (args.force or _status(rel)[0] != "ok")]
     if pending and args.no_lfs:
-        print(f"\nNOTE: {len(pending)} submodule asset(s) missing or Git LFS stubs "
+        logger.warning(f"\nNOTE: {len(pending)} submodule asset(s) missing or Git LFS stubs "
               f"({', '.join(pending[:3])}{'...' if len(pending) > 3 else ''}); "
               "skipped because of --no-lfs.")
     elif pending:
         commit = _submodule_commit()
-        print(f"\nSubmodule assets missing, stored as Git LFS stubs, or from another "
+        logger.info(f"\nSubmodule assets missing, stored as Git LFS stubs, or from another "
               f"release: {len(pending)} (fetching NVlabs/SOMA-X@{commit[:8]} without git-lfs)")
         for rel in pending:
             target = out_dir / rel
-            print(f"\n{rel}")
+            logger.info(f"\n{rel}")
             try:
                 download_submodule_file(rel, target, commit)
             except Exception as e:  # noqa: BLE001
-                print(f"  Failed: {e}")
+                logger.error(f"  Failed: {e}")
                 failures.append(rel)
                 continue
-            print(f"  sha256 OK — saved to {target}")
+            logger.info(f"  sha256 OK — saved to {target}")
 
-    print(f"\nDownload directory: {out_dir.resolve()}")
-    print(f"Vendored assets:    {A.SUBMODULE_ASSETS}")
+    logger.info(f"\nDownload directory: {out_dir.resolve()}")
+    logger.info(f"Vendored assets:    {A.SUBMODULE_ASSETS}")
     outside = out_dir.resolve() not in {r.resolve() for r in A._search_roots()}
     if outside:
-        print(f"NOTE: {out_dir} is not on the asset search path; "
+        logger.warning(f"NOTE: {out_dir} is not on the asset search path; "
               f"export {A.ASSETS_ENV_VAR}={out_dir.resolve()}")
     if failures:
         sys.exit(f"FAILED: {', '.join(failures)}")
-    print("All requested assets are in place.")
+    logger.info("All requested assets are in place.")
     if all(_status(rel)[0] == "ok" for rel in MINIMAL_FILES):
-        print("SOMALayer.from_upstream_assets() needs nothing else "
+        logger.info("SOMALayer.from_upstream_assets() needs nothing else "
               "(the runtime archive of docs/INSTALL.md §4.3 is optional).")
 
 
