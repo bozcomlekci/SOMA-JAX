@@ -110,9 +110,9 @@ python tools/pipeline/demo_motion.py --gallery           # all 12 -> demo_render
 Swap the identity source without touching the pose data — every model below is
 driven by the same SOMA skeleton and the same motion, and only the body changes:
 
-![SOMA identity models sharing one skeleton](assets/media/identity_models.png)
+![SOMA identity models sharing one skeleton](assets/media/identity_models.gif)
 
-<sub>Every identity backend at its neutral shape, posed with the same frame of SOMA-X's `example_animation.usd` (`python tools/pipeline/render_identity_models.py`).</sub>
+<sub>Every identity backend at its neutral shape on the SOMA skeleton, animated by SOMA-X's `example_animation.usd` — the motion of upstream's own README teaser — with the procedural rig and pose correctives (`python tools/pipeline/render_identity_models.py`).</sub>
 
 ```python
 from soma_jax import SOMALayer

@@ -342,10 +342,11 @@ python tools/pipeline/demo_motion.py --gallery           # all, plus demo_render
 python tools/pipeline/demo_motion.py --gallery --gallery-width 1024   # README's mocap_gallery.gif
 python tools/pipeline/demo_motion.py --trial 14_01 --start 5 --seconds 4   # any CMU trial
 
-# The README's identity-models figure: every identity backend on one SOMA
-# skeleton, posed with one frame of upstream's example motion, skeleton drawn
-# inside each body (SMPL / SMPL-X need their registration-only model files)
-python tools/pipeline/render_identity_models.py   # -> assets/media/identity_models.png
+# The README's identity-models GIF: every identity backend on one SOMA
+# skeleton, animated by upstream's example motion (the segment and frame rate
+# of SOMA-X's own teaser), skeleton drawn inside each body (SMPL / SMPL-X need
+# their registration-only model files); a .png output renders one frame
+python tools/pipeline/render_identity_models.py   # -> assets/media/identity_models.gif
 
 # Side-by-side animation of the identity packs and the native SMPL-family
 # models, skeleton overlaid. Without --motion / --bvh-motion it plays a
