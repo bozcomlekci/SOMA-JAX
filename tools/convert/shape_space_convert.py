@@ -22,7 +22,7 @@ Supported backends: ``soma`` (128-coefficient PCA), ``smpl`` / ``smplx`` /
 
 Usage::
 
-    # GarmentMeasurement coefficients -> SOMA PCA coefficients
+    # GarmentMeasurements coefficients -> SOMA PCA coefficients
     python tools/convert/shape_space_convert.py \\
         --src-model garment_measurement --src-asset assets/identity/identity_garment.npz \\
         --src-coeffs garment.npy --tgt-model soma --output soma.npy

@@ -67,7 +67,7 @@ def parse_args():
     p.add_argument("--motion", default=None,
                    help="SMPL-X motion clip (.npz). "
                         "When set, ALL models obey this single sequence: SMPL/-H/-X natively, "
-                        "SOMA/MHR/Anny/Garment via inverse-LBS retargeting onto the SOMA skeleton.")
+                        "SOMA/MHR/Anny/GarmentMeasurements via inverse-LBS retargeting onto the SOMA skeleton.")
     p.add_argument("--bvh-motion", default=None,
                    help="SOMA-skeleton BVH file. Bypasses SMPL-X retargeting since "
                         "a BVH is already in SOMA format. SMPL/SMPL-X columns are skipped.")
@@ -129,7 +129,7 @@ _MODEL_COLORS = {
     "SMPL-X":  (0.68, 0.40, 0.58),   # magenta/pink
     "MHR":     (0.38, 0.52, 0.70),   # blue
     "Anny":    (0.70, 0.62, 0.30),   # gold
-    "Garment": (0.72, 0.42, 0.40),   # salmon
+    "GM":      (0.72, 0.42, 0.40),   # salmon — GarmentMeasurements
 }
 
 # Skeleton overlay colors.
@@ -936,7 +936,7 @@ def main():
                 ("SOMA",    "soma",                None),
                 ("MHR",     "mhr",                 id_paths["mhr"]),
                 ("Anny",    "anny",                id_paths["anny"]),
-                ("Garment", "garment_measurement", id_paths["garment_measurement"]),
+                ("GM", "garment_measurement", id_paths["garment_measurement"]),
             ]
 
             # ---- BVH path: faithful SOMA-X skinning per identity. ----
@@ -1269,7 +1269,7 @@ def main():
             soma_identity_specs = [
                 ("MHR",     "mhr",                 args.mhr_identity),
                 ("Anny",    "anny",                args.anny_identity),
-                ("Garment", "garment_measurement", args.garment_identity),
+                ("GM", "garment_measurement", args.garment_identity),
             ]
             for name, id_type, id_path in soma_identity_specs:
                 if not id_path:
@@ -1291,7 +1291,7 @@ def main():
         # For SMPL / SMPL-X columns, compute SOMA joints in that column's
         # coordinate frame via barycentric transfer and replace
         # (joints_seq, parents) so the overlay draws the unified SOMA rig.
-        # SOMA-family columns (SOMA, MHR, Anny, Garment) already use the SOMA
+        # SOMA-family columns (SOMA, MHR, Anny, GM) already use the SOMA
         # skeleton (they all run through BatchedSkinning with SOMA poses), so
         # they need no change.
         if args.soma_skeleton_overlay:

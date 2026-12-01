@@ -108,7 +108,7 @@ them (developer suite, v0.3.3: `tests/test_body_identity_backends.py`; poses
 
 | backend | max \|Δ vertex\| (mid / low / xlo) | max \|Δ joint\| |
 |---|---|---|
-| GarmentMeasurement | 7.9 / 1.8 / 1.3 µm | 4.8 µm |
+| GarmentMeasurements | 7.9 / 1.8 / 1.3 µm | 4.8 µm |
 | SMPL | 7.0 / 4.2 / 0.9 µm | 1.7 µm |
 | SMPL-X | 13.8 / 3.9 / 0.8 µm | 2.3 µm |
 | Anny | 59.7 / 59.0 / 30.4 µm | 3.4 µm |
@@ -194,7 +194,7 @@ and pickled class references from those paths resolve to one implementation.
 | SOMA-JAX | Upstream |
 |---|---|
 | `body/soma.py` (pre-0.3 path `soma_jax.soma`) | `body/soma.py` (`SOMALayer`, `SOMAPoseOutput`, `SOMAPublicRigView`) |
-| `body/`, `body/identity_model.py` | `body/`, `body/identity_model.py` (SOMA, MHR, Anny, SMPL-family, GarmentMeasurement backends) |
+| `body/`, `body/identity_model.py` | `body/`, `body/identity_model.py` (SOMA, MHR, Anny, SMPL-family, GarmentMeasurements backends) |
 | `identity_model.py` | `identity_model.py` (`BaseIdentityModel`, coordinate transforms, `create_identity_model`) |
 | `fitting/pose_inversion.py`, `fitting/pose_inversion_mhr.py`, `fitting/rts_smoothing.py` (pre-0.3 paths `soma_jax.pose_inversion`, `…pose_inversion_mhr`, `…rts_smoothing`) | `fitting/` (`PoseInversion`, `MHRPoseInversion`, `smooth_pose`, …) |
 | `hand/` | `hand/` (`SOMAHandLayer`, `MANOLayer`, identity model, loader) |

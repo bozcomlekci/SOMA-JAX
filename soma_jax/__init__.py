@@ -9,7 +9,7 @@ Supported identity models (upstream's six backends):
     - MHR (centimetres, with body-part scales)
     - Anny (anthropometric phenotypes, infants to elders)
     - SMPL / SMPL-X / SMPL-H (licensed model files supplied by the user)
-    - GarmentMeasurement (the GarmentMeasurements shape PCA)
+    - GarmentMeasurements (its shape PCA)
 
 Example::
 

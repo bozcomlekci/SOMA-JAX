@@ -357,7 +357,7 @@ def _rig_transforms_to_metres(transforms) -> np.ndarray:
 class SOMALayer(eqx.Module):
     """SOMA body model layer — universal human body pivot in JAX.
 
-    Supports five identity model types (SMPL/SMPL-X, MHR, Anny, SOMA, GarmentMeasurement)
+    Supports five identity model types (SMPL/SMPL-X, MHR, Anny, SOMA, GarmentMeasurements)
     and produces fully posed meshes via linear blend skinning with pose correctives.
 
     Attributes:

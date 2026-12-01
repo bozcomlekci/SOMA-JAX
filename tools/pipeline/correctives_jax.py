@@ -5,7 +5,7 @@ per-vertex pose-dependent offsets in the SOMA topology, added to the rest shape
 BEFORE linear blend skinning. This fixes the volume-collapse / LBS artifacts that
 otherwise appear at bent joints (elbows, armpits, hips, knees) — and because the
 SOMA skeleton is shared, the same correctives work for *every* identity model
-(SOMA, MHR, Anny, GarmentMeasurement).
+(SOMA, MHR, Anny, GarmentMeasurements).
 
 The reference forward (soma/correctives_model.py)::
 

@@ -1,11 +1,11 @@
-"""Package a GarmentMeasurement PCA model from raw matrices into one NPZ.
+"""Package a GarmentMeasurements PCA model from raw matrices into one NPZ.
 
 SOMA-JAX extra (not an upstream tool): packs ``.npy`` matrices for the
 pack-based identity model. Upstream's ``tools/convert_gm_pca_to_npz.py`` —
 the binary ``point.pca`` -> ``point.npz`` converter — is ported as
 ``tools/convert/convert_gm_pca_to_npz.py``.
 
-The GarmentMeasurement model is typically stored as separate matrices:
+The GarmentMeasurements model is typically stored as separate matrices:
     - v_template: (V, 3) rest vertices
     - shapedirs: (V, 3, K) PCA basis vectors
     - mean: (K,) mean shape coefficients (optional)

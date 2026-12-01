@@ -669,7 +669,7 @@ class GarmentMeasurementIdentityModel(BaseIdentityModel):
         )
         if self.sqrt_eigenvalues is None:
             warnings.warn(
-                "GarmentMeasurement pack has no 'eigenvalues': coefficients are applied "
+                "GarmentMeasurements pack has no 'eigenvalues': coefficients are applied "
                 "unscaled, so they do not mean what they mean upstream. Rebuild the pack "
                 "with tools/pipeline/build_identity_packs.py --backends garment.",
                 stacklevel=3)
