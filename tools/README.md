@@ -55,6 +55,7 @@ plugins.
 | `build_identity_packs.py` | assemble per-identity coefficient packs for `soma_jax.identity_packs` |
 | `build_lowlod.py` | derive the low-LOD vertex subset |
 | `demo_soma_vis.py` | multi-model demo: rest / posed / animation, BVH-driven side-by-side renders, skeleton overlay |
+| `render_identity_models.py` | the README's identity-models figure: SOMA, MHR, Anny, GarmentMeasurement, SMPL-X and SMPL on one SOMA skeleton, posed with one frame of upstream's `example_animation.usd`, see-through over the skeleton → `assets/media/identity_models.png` |
 | `demo_motion.py` | real motion capture: downloads CMU trials (ASF/AMC) — a walk by default, 12 examples from runs to backflips and dances (`--list`), or any trial — retargets them onto the SOMA skeleton and renders a GIF + pose strip each (`--gallery`: all of them side by side); also saves each motion as a SOMA NPZ |
 | `bvh_parser.py` | parse SOMA-skeleton BVH clips → poses / rotmats / translation |
 | `soma_x_skinning.py` | NumPy reference SOMA-X skinning (bind-world FK + LBS) for parity |

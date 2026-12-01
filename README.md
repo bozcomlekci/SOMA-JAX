@@ -112,6 +112,8 @@ driven by the same SOMA skeleton and the same motion, and only the body changes:
 
 ![SOMA identity models sharing one skeleton](assets/media/identity_models.png)
 
+<sub>Every identity backend at its neutral shape, posed with the same frame of SOMA-X's `example_animation.usd` (`python tools/pipeline/render_identity_models.py`).</sub>
+
 ```python
 from soma_jax import SOMALayer
 
