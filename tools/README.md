@@ -23,7 +23,7 @@ import — the ports do what the code intends; see
 | `convert/shape_convert.py` | `shape_convert.py` | identity-coefficient conversion between backends |
 | `convert/convert_identity_backend.py` | `convert_identity_backend.py` | re-express a SOMA NPZ animation under another identity backend |
 | `convert/identity_conversion.py` | `identity_conversion.py` | shared optimisation for the identity conversion |
-| `convert/convert_gm_pca_to_npz.py` | `convert_gm_pca_to_npz.py` | GarmentMeasurement `point.pca` → `point.npz` |
+| `convert/convert_gm_pca_to_npz.py` | `convert_gm_pca_to_npz.py` | GarmentMeasurements `point.pca` → `point.npz` |
 | `hand/mano2soma.py`, `hand/soma2mano.py` | `hand/` | MANO ↔ SOMA Hand |
 | `hand/convert_identity_backend.py` | `hand/convert_identity_backend.py` | hand animation identity conversion |
 | `hand/sample_soma_hand_pose_pca.py` | `hand/sample_soma_hand_pose_pca.py` | hand pose PCA sampling |
@@ -55,7 +55,7 @@ plugins.
 | `build_identity_packs.py` | assemble per-identity coefficient packs for `soma_jax.identity_packs` |
 | `build_lowlod.py` | derive the low-LOD vertex subset |
 | `demo_soma_vis.py` | multi-model demo: rest / posed / animation, BVH-driven side-by-side renders, skeleton overlay |
-| `render_identity_models.py` | the README's identity-models GIF: SOMA, MHR, Anny, GarmentMeasurement, SMPL-X and SMPL on one SOMA skeleton, animated by upstream's `example_animation.usd` (the segment and 12 fps of SOMA-X's teaser, procedural rig and correctives on), see-through over the skeleton, in a 3×2 grid → `assets/media/identity_models.gif`; a `.png` output renders one `--frame` |
+| `render_identity_models.py` | the README's identity-models GIF: SOMA, MHR, Anny, GarmentMeasurements, SMPL-X and SMPL on one SOMA skeleton, animated by upstream's `example_animation.usd` (the segment and 12 fps of SOMA-X's teaser, procedural rig and correctives on), see-through over the skeleton, in a 3×2 grid → `assets/media/identity_models.gif`; a `.png` output renders one `--frame` |
 | `demo_motion.py` | real motion capture: downloads CMU trials (ASF/AMC) — a walk by default, 12 examples from runs to backflips and dances (`--list`), or any trial — retargets them onto the SOMA skeleton and renders a GIF + pose strip each (`--gallery`: all of them side by side); also saves each motion as a SOMA NPZ |
 | `bvh_parser.py` | parse SOMA-skeleton BVH clips → poses / rotmats / translation |
 | `soma_x_skinning.py` | NumPy reference SOMA-X skinning (bind-world FK + LBS) for parity |
@@ -102,7 +102,7 @@ apart — float32 is the fair comparison.
 |---|---|
 | `audit_soma_features.py` | audit SOMA-JAX features against the SOMA paper / reference |
 | `convert/convert_correctives_pt_to_npz.py` | corrective checkpoint `.pt` → `.npz` |
-| `convert/pack_gm_matrices_to_npz.py` | pack GarmentMeasurement matrices |
+| `convert/pack_gm_matrices_to_npz.py` | pack GarmentMeasurements matrices |
 | `convert/shape_space_convert.py` | identity conversion through the identity packs |
 
 ## Shared helpers

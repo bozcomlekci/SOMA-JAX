@@ -144,7 +144,7 @@ def build_garment_pack(hf_dir: Path, out_path: Path):
     shapedirs = pca_matrix.reshape(V_count, 3, -1).astype(np.float32)  # (V, 3, K)
 
     face_ids, bary = embed_wrap(V_src, F_src, V_wrap)
-    print(f"  Garment: V_src={V_src.shape[0]} V_wrap={V_wrap.shape[0]} K={shapedirs.shape[-1]}")
+    print(f"  GarmentMeasurements: V_src={V_src.shape[0]} V_wrap={V_wrap.shape[0]} K={shapedirs.shape[-1]}")
     np.savez(out_path,
              v_template=V_src, shapedirs=shapedirs, faces=F_src,
              eigenvalues=np.asarray(pd["eigenvalues"], dtype=np.float32),

@@ -29,7 +29,7 @@ hardware-portable graph.
 - **Runs anywhere JAX runs.** NVIDIA GPU, CPU, TPU — no CUDA-only kernels on the
   faithful path.
 - **Every SOMA identity model.** SOMA's own 128-coefficient PCA, MHR, Anny,
-  SMPL / SMPL-X / SMPL-H, and GarmentMeasurement.
+  SMPL / SMPL-X / SMPL-H, and GarmentMeasurements.
 - **Pose inversion.** SOMA-X's multi-stage solver — inverse-LBS Procrustes refit,
   Lie-algebra Gauss–Newton, optional autograd FK refinement — and its native-MHR
   inverter, plus RTS pose smoothing and the SOMA Hand / MANO layers.
@@ -123,7 +123,7 @@ layer = SOMALayer.from_upstream_assets(
     identity_model_type="smplx", identity_model_kwargs={"model_path": "SMPLX_NEUTRAL.npz"})
 ```
 
-The MHR, Anny and GarmentMeasurement packs come from
+The MHR, Anny and GarmentMeasurements packs come from
 `python tools/pipeline/build_identity_packs.py` (MHR needs PyTorch); the
 SMPL family takes the registration-only SMPL / SMPL-X model files. For MHR,
 `layer.identity_model.attach_native_archive()` switches from a linear stand-in

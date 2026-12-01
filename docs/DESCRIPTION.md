@@ -21,7 +21,7 @@ for the module-by-module correspondence with upstream.
 ## What SOMA is
 
 SOMA unifies parametric human body models (SMPL, SMPL-X, MHR, Anny,
-GarmentMeasurement and SOMA's own 128-coefficient PCA) under a single canonical
+GarmentMeasurements and SOMA's own 128-coefficient PCA) under a single canonical
 body topology and a shared 78-joint skeleton, so identity sources and pose data
 can be mixed and matched at inference time. Its pipeline has three
 abstractions:
@@ -44,7 +44,7 @@ layers, and SOMA-X's fitting and conversion tools.
 | Area | Module(s) | Notes |
 |------|-----------|-------|
 | **Body layer** | `body/soma.py` (`SOMALayer`) | identity → skeleton fit → FK + LBS at the mid / low / xlo LOD, on the 110-joint procedural rig (default) or the 78-joint legacy rig, with pose correctives and bone scales |
-| **Identity backends** | `body/identity_model.py`, `identity_model.py` | SOMA PCA, MHR, Anny, SMPL / SMPL-X, GarmentMeasurement, built from the asset root as upstream builds them; `identity_packs.py` adds a pack-based route |
+| **Identity backends** | `body/identity_model.py`, `identity_model.py` | SOMA PCA, MHR, Anny, SMPL / SMPL-X, GarmentMeasurements, built from the asset root as upstream builds them; `identity_packs.py` adds a pack-based route |
 | **Hand layers** | `hand/` | `SOMAHandLayer` and `MANOLayer`, with the hand identity model and reference poses |
 | **SMPL-family rigs** | `smpl/` | `SMPLLayer` / `SMPLXLayer` rigs and cross-topology pose transfer |
 | **Mesh topology transfer** | `geometry/barycentric_interp.py`, `geometry/laplacian.py` | tetrahedral barycentric transfer onto the SOMA topology, Laplacian re-solve of the inner-face vertices the source lacks |
@@ -351,7 +351,7 @@ python tools/pipeline/render_identity_models.py   # -> assets/media/identity_mod
 # Side-by-side animation of the identity packs and the native SMPL-family
 # models, skeleton overlaid. Without --motion / --bvh-motion it plays a
 # synthetic sway of every joint (head and neck included), and the SMPL-family
-# columns take SOMA's rotations by joint index. MHR/Anny/Garment packs come
+# columns take SOMA's rotations by joint index. MHR/Anny/GarmentMeasurements packs come
 # from tools/pipeline/build_identity_packs.py (MHR needs torch).
 python tools/pipeline/demo_soma_vis.py --side-by-side --soma-skeleton-overlay \
     --mhr-identity assets/identity/identity_mhr.npz \
@@ -377,7 +377,7 @@ SOMA-X's tools are ported under their own names; see
 | `tools/convert/pose_converter.py` | SOMA poses → native SMPL-family pose parameters |
 | `tools/convert/shape_convert.py` | identity-coefficient conversion between backends |
 | `tools/convert/convert_identity_backend.py`, `identity_conversion.py` | re-express a SOMA NPZ animation under another identity backend |
-| `tools/convert/convert_gm_pca_to_npz.py` | GarmentMeasurement PCA packager |
+| `tools/convert/convert_gm_pca_to_npz.py` | GarmentMeasurements PCA packager |
 | `tools/hand/` | MANO ↔ SOMA Hand conversion, hand identity conversion, hand pose PCA, hand demo |
 | `tools/rig_soma_body_mesh.py` | rig a custom SOMA body template mesh and export it as UsdSkel |
 | `tools/demo_soma_vis.py` | upstream's demo: every identity backend posed with one motion |

@@ -180,7 +180,7 @@ python tools/download_assets.py --check
 
 ### 4.2 What still needs fetching
 
-* **`GarmentMeasurements/point.npz`** (the GarmentMeasurement identity backend
+* **`GarmentMeasurements/point.npz`** (the GarmentMeasurements identity backend
   only). Upstream does not ship it either; its docs have users convert the
   public `point.pca` from [GarmentMeasurements](https://github.com/mbotsch/GarmentMeasurements):
 

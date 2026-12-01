@@ -1,7 +1,8 @@
 """Render the README's identity-models figure: every identity backend on one SOMA
 skeleton, animated by the same motion.
 
-Each backend (SOMA, MHR, Anny, GarmentMeasurement, SMPL-X, SMPL) is a
+Each backend (SOMA, MHR, Anny, GarmentMeasurements — labelled GM, as in upstream's
+teaser — SMPL-X, SMPL) is a
 ``SOMALayer`` built as upstream's ``tools/demo_soma_vis.py`` builds it, at its
 neutral identity, and all of them are posed with the same frames of
 ``example_animation.usd`` (read through :meth:`SOMALayer.load_motion`). The
@@ -40,7 +41,7 @@ REPO = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 # (label, identity_model_type), in the README figure's order.
-MODELS = [("SOMA", "soma"), ("MHR", "mhr"), ("Anny", "anny"), ("Garment", "garment"),
+MODELS = [("SOMA", "soma"), ("MHR", "mhr"), ("Anny", "anny"), ("GM", "garment"),
           ("SMPL-X", "smplx"), ("SMPL", "smpl")]
 HEAD_CHAIN = ("Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head")
 

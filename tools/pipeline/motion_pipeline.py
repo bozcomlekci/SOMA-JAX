@@ -9,7 +9,7 @@ Two retargeting paths, both in JAX:
     pose drives them natively (exact). SMPL gets the 21 shared body joints;
     SMPL-H/SMPL-X additionally get the hand (and face) joints.
 
-  * SOMA / MHR / Anny / Garment — use the SOMA 78-joint skeleton. We follow the
+  * SOMA / MHR / Anny / GarmentMeasurements — use the SOMA 78-joint skeleton. We follow the
     NVlabs/SOMA-X approach: pose the SMPL-X mesh, transfer the posed vertices to
     SOMA topology (barycentric, via the SMPLX SOMA_wrap correspondence), then
     recover SOMA joint rotations by inverse-LBS (`PoseInversion`). The recovered
