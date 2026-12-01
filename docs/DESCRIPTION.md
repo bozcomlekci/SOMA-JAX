@@ -342,10 +342,16 @@ python tools/pipeline/demo_motion.py --gallery           # all, plus demo_render
 python tools/pipeline/demo_motion.py --gallery --gallery-width 1024   # README's mocap_gallery.gif
 python tools/pipeline/demo_motion.py --trial 14_01 --start 5 --seconds 4   # any CMU trial
 
-# Demo: every identity model on one SOMA skeleton and motion, skeleton drawn
-# inside each body. MHR/Anny/Garment packs come from
-# tools/pipeline/build_identity_packs.py (MHR needs torch); SMPL-family columns
-# need the registration-only SMPL / SMPL-X model files.
+# The README's identity-models figure: every identity backend on one SOMA
+# skeleton, posed with one frame of upstream's example motion, skeleton drawn
+# inside each body (SMPL / SMPL-X need their registration-only model files)
+python tools/pipeline/render_identity_models.py   # -> assets/media/identity_models.png
+
+# Side-by-side animation of the identity packs and the native SMPL-family
+# models, skeleton overlaid. Without --motion / --bvh-motion it plays a
+# synthetic sway of every joint (head and neck included), and the SMPL-family
+# columns take SOMA's rotations by joint index. MHR/Anny/Garment packs come
+# from tools/pipeline/build_identity_packs.py (MHR needs torch).
 python tools/pipeline/demo_soma_vis.py --side-by-side --soma-skeleton-overlay \
     --mhr-identity assets/identity/identity_mhr.npz \
     --anny-identity assets/identity/identity_anny.npz \
