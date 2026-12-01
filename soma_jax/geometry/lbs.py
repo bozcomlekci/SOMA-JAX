@@ -357,12 +357,27 @@ def lbs_blend(
     return jnp.einsum("bvrc,bvc->bvr", R_blend, v) + t_blend
 
 
+def sparse_weights_to_dense(weight_values: jnp.ndarray, weight_indices: jnp.ndarray,
+                            num_joints: int) -> jnp.ndarray:
+    """Scatter (V, K) top-K skinning weights into a dense (V, J) matrix, zero
+    outside each vertex's K influences. Padding slots (index -1, as
+    :func:`~soma_jax.geometry.batched_skinning.topk_skinning` pads, with zero
+    weight) add nothing."""
+    V, K = weight_values.shape
+    pad = weight_indices < 0
+    rows = jnp.broadcast_to(jnp.arange(V)[:, None], (V, K))
+    return jnp.zeros((V, num_joints), weight_values.dtype).at[
+        rows, jnp.where(pad, 0, weight_indices)].add(jnp.where(pad, 0, weight_values))
+
+
 def lbs_sparse(
     v_rest: jnp.ndarray,
     pose_correctives: jnp.ndarray,
     bone_transforms: jnp.ndarray,
     weight_values: jnp.ndarray,
     weight_indices: jnp.ndarray,
+    *,
+    method: str | None = None,
 ) -> jnp.ndarray:
     """Sparse top-K LBS for efficiency when K << J.
 
@@ -372,10 +387,31 @@ def lbs_sparse(
         bone_transforms: (B, J, 3, 4) bone transforms.
         weight_values: (V, K) top-K skinning weights.
         weight_indices: (V, K) top-K joint indices (int32).
+        method: how the K influences are blended — the same weights and the
+            same result up to float32 rounding either way:
+
+            * ``"gather"``: gather each vertex's K bone transforms into a
+              (B, V, K, 3, 4) array and blend them. XLA fuses the gather on a
+              GPU, where this is the fast form.
+            * ``"gemm"``: scatter the K weights into a (V, J) matrix that is
+              zero elsewhere (:func:`sparse_weights_to_dense`) and blend with
+              matrix products, as :func:`lbs_blend` does. XLA:CPU materialises
+              the gather above, which makes it memory-bound there; this form
+              is ~4x faster on a CPU at large batch.
+            * ``None`` (default): ``"gemm"`` when JAX's default backend is the
+              CPU, ``"gather"`` otherwise.
 
     Returns:
         (B, V, 3) posed vertices.
     """
+    if method is None:
+        method = "gemm" if jax.default_backend() == "cpu" else "gather"
+    if method == "gemm":
+        dense = sparse_weights_to_dense(weight_values, weight_indices, bone_transforms.shape[1])
+        return lbs_blend(v_rest, pose_correctives, bone_transforms, dense)
+    if method != "gather":
+        raise ValueError(f"method must be 'gather', 'gemm' or None, got {method!r}")
+
     B, V = v_rest.shape[:2]
     K = weight_values.shape[1]
     v = v_rest + pose_correctives  # (B, V, 3)

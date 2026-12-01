@@ -32,6 +32,7 @@ from .lbs import (
     lbs,
     lbs_blend,
     lbs_sparse,
+    sparse_weights_to_dense,
     compute_skeleton_levels,
     fk_levelorder,
 )
@@ -107,6 +108,7 @@ __all__ = [
     "lbs",
     "lbs_blend",
     "lbs_sparse",
+    "sparse_weights_to_dense",
     "compute_skeleton_levels",
     "fk_levelorder",
     # Topology transfer

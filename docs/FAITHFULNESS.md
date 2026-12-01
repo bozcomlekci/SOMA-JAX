@@ -428,7 +428,9 @@ API computes.
 * `geometry`: SOMA-JAX names for upstream's transforms (`axis_angle_to_rotmat`,
   `rotmat_to_axis_angle`, `se3_from_rt`, `se3_inverse`, `rotmat_to_6d`, …),
   level-order FK and sparse LBS forms (`forward_kinematics`, `fk_levelorder`,
-  `lbs_sparse`, `lbs_blend`, `lbs_transforms`), `RestJointSkinning`,
+  `lbs_sparse` — top-K blending gathered on a GPU and as a dense-scatter matrix
+  product on a CPU, the same weights either way — `sparse_weights_to_dense`,
+  `lbs_blend`, `lbs_transforms`), `RestJointSkinning`,
   `pose_from_bind`, `kabsch_points`, `rotation_from_covariance`,
   `laplacian_solve` (a zero-energy membrane fill, a different formulation from
   `LaplacianMesh`), the bidirectional vertex-set `chamfer_distance*`,

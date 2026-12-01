@@ -11,7 +11,8 @@ from soma_jax.geometry import (
     chamfer_distance, compute_covariance, compute_skeleton_levels, fk_levelorder,
     forward_kinematics, kabsch, kabsch_points, lbs, lbs_blend, lbs_sparse, lbs_transforms,
     newton_schulz, rotation_6d_to_rotmat,
-    rotation_matrices_are_valid, rotmat_to_6d, rotmat_to_axis_angle, topk_skinning,
+    rotation_matrices_are_valid, rotmat_to_6d, rotmat_to_axis_angle, sparse_weights_to_dense,
+    topk_skinning,
 )
 from soma_jax.geometry.interpolate import rbf_basis_weights_np
 
@@ -98,6 +99,37 @@ def test_sparse_lbs_matches_dense(synthetic_rig):
     sparse = lbs_sparse(v0, jnp.zeros_like(v0), T, jnp.asarray(val), jnp.asarray(idx))
     np.testing.assert_allclose(np.asarray(sparse), np.asarray(dense), atol=1e-5)
     np.testing.assert_allclose(np.asarray(val).sum(1), 1.0, atol=1e-5)
+
+
+def test_sparse_lbs_gather_and_gemm_agree(synthetic_rig):
+    """lbs_sparse's two blends — gather (GPU default) and the dense-scatter GEMM
+    (CPU default) — skin alike, with padded (-1) influence slots, under jit and
+    in gradients; the CPU default is the GEMM."""
+    r = synthetic_rig
+    J = len(r["parents"])
+    joints = jnp.asarray(r["joints"])
+    v0 = jnp.asarray(r["verts"])[None]
+    # K = J + 2 > every vertex's influence count, so every row carries -1 padding.
+    idx, val = topk_skinning(r["weights"], K=J + 2)
+    assert (np.asarray(idx) < 0).any()
+    idx, val = jnp.asarray(idx), jnp.asarray(val)
+    T = lbs_transforms(forward_kinematics(_random_rotmats(J, 0.6), joints, r["parents"]),
+                       joints)[None]
+
+    def skin(t, method=None):
+        return lbs_sparse(v0, jnp.zeros_like(v0), t, val, idx, method=method)
+
+    gather = jax.jit(lambda t: skin(t, "gather"))(T)
+    gemm = jax.jit(lambda t: skin(t, "gemm"))(T)
+    np.testing.assert_allclose(np.asarray(gemm), np.asarray(gather), atol=1e-5)
+    np.testing.assert_allclose(np.asarray(sparse_weights_to_dense(val, idx, J)),
+                               np.asarray(r["weights"]), atol=1e-6)
+    grads = [jax.grad(lambda t: jnp.sum(skin(t, m) ** 2))(T) for m in ("gather", "gemm")]
+    np.testing.assert_allclose(np.asarray(grads[1]), np.asarray(grads[0]), rtol=1e-4, atol=1e-4)
+    if jax.default_backend() == "cpu":
+        np.testing.assert_array_equal(np.asarray(skin(T)), np.asarray(skin(T, "gemm")))
+    with pytest.raises(ValueError, match="method"):
+        skin(T, "dense")
 
 
 def test_fk_lbs_jit_vmap_grad(synthetic_rig):
