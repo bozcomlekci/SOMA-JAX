@@ -145,9 +145,9 @@ The pure-JAX path reproduces SOMA-X's posed meshes to 0.0027 mm; the hybrid's
 plain-Kabsch rotation step departs from upstream's on ill-conditioned joints
 (0.69 mm max). Measured on the v0.3.3 port and re-checked on the same card
 with v0.3.6: every timing within ±6%, and the v0.3.3 code timed alongside shows
-no change on either side. Without a GPU the comparison differs: on a 4-core
-CPU, pure JAX is 1.8× faster at B=1 but 2.3–3.6× slower from B=4 on. Its top-8
-skinning gather is memory-bound on XLA:CPU
+no change on either side. On a CPU (Ryzen 9 9950X, no GPU) pure JAX is also
+faster than SOMA-X's Warp CPU kernels at every batch, by 1.75–2.2×, skinning
+its top-8 weights as a matrix product there
 ([CPU results](benchmarks/README.md#cpu-section)). On peak GPU memory SOMA-JAX
 is lighter at every batch (0.45 vs 0.87 GiB at B=1) and grows 3.5× more slowly:
 at B=4096 it needs 2.95 GiB to SOMA-X's 9.73, and SOMA-X runs out of the 16 GB

@@ -10,7 +10,7 @@ v0.3.6 code (December 2026): every runtime point lies within ±6% of the tables
 below, the TF32 and fairness figures reproduce, and the v0.3.3 code timed
 alongside it shows [no change on either side](#gpu-ab). The memory table is
 re-measured (it had predated a 489 MiB saving in SOMA-JAX). A
-[CPU run](#cpu-section) shows how differently the two compare without a GPU.
+[CPU run](#cpu-section) compares them without a GPU.
 Two experiments:
 
 * **Runtime** — forward-pass time & throughput vs batch size.
@@ -31,7 +31,8 @@ benchmarks/
   somax_reference.py      verify_fairness.py                           # fairness
                                              plot_procedural_gap.py    # rig study
   results/     runtime.json  runtime_tf32.json  memory.jsonl  tf32_precision.json
-               runtime_cpu.json  runtime_cpu_dense.json  runtime_cpu_ab.json  runtime_gpu_ab.json
+               runtime_cpu.json  runtime_cpu_dense.json  runtime_cpu_gather.json
+               runtime_cpu_ab.json  runtime_gpu_ab.json
   figures/     runtimes.{png,pdf}  memory.{png,pdf}  tf32.{png,pdf}
                procedural_rig_gap.{png,pdf}
                runtimes_cpu.{png,pdf}  runtimes_cpu_breakdown.{png,pdf}
@@ -64,7 +65,7 @@ python benchmarks/plot_memory.py
 # TF32 (JAX-only): see "Precision" below
 
 # runtime on the CPU, no GPU needed: see "Runtime on CPU" below
-DEVICE=cpu MIN_SAMPLES=10 BATCHES="1 2 4 8 16 32 64 128 256 512" \
+DEVICE=cpu MIN_SAMPLES=10 BATCHES="1 2 4 8 16 32 64 128 256 512 1024 2048" \
     OUTPUT=benchmarks/results/runtime_cpu.json bash benchmarks/run_runtime.sh
 python benchmarks/plot_runtimes.py --preset cpu
 
@@ -352,43 +353,52 @@ stand.
 <a name="cpu-section"></a>
 ## Runtime on CPU (v0.3.6, no GPU)
 
-The tables above need the RTX 5080. As a rough check on v0.3.6, both sides
-were timed on the CPU of a 4-core cloud VM: an Intel Xeon at 2.10 GHz with
-AVX-512, 15 GB of RAM and no GPU. The software was SOMA-X v0.3.6 on torch
-2.10.0+cpu and warp-lang 1.11.1, and SOMA-JAX on JAX 0.12.0.1. Treat the
-numbers as rough: on this shared VM, repeated runs of the same code differ by
-up to ~15% at mid batches. Absolute CPU numbers also say nothing about the GPU
-tables.
+Both sides timed on the CPU of an AMD Ryzen 9 9950X (16 cores, 32 threads), the
+GPU left out (`DEVICE=cpu`): SOMA-X v0.3.6 on torch 2.11 and warp-lang 1.14,
+SOMA-JAX on JAX 0.6.2. Absolute CPU numbers say nothing about the GPU tables.
 
 The setup is the GPU one: matched float32, upstream's public rig, top-8 LBS,
 the SOMA identity backend, no correctives and zero inputs. Three things differ
 on CPU:
 
 - **SOMA-X runs its Warp kernels on the CPU** (`mode="warp"`, as on the GPU).
-  Its dense PyTorch fallback, `mode="dense"`, is slower at every batch above 1:
-  82.6 ms at B=2 and 3.78 s at B=128 (`results/runtime_cpu_dense.json`). So
+  Its dense PyTorch fallback, `mode="dense"`, is slower at every batch:
+  33.5 ms at B=2 and 0.78 s at B=128 (`results/runtime_cpu_dense.json`). So
   Warp is the baseline.
 - **The JAX + Warp `svd3` hybrid can't run**, because Warp registers its XLA
   FFI handler for CUDA only.
-- **Fewer samples, smaller batches.** Each point takes at least 10 samples
-  (`--min-samples 10`) instead of 30. The sweep stops at B=512 because
-  SOMA-JAX's CPU memory grows by 13.7 MB per mesh (7.7 GB at B=512), so B=1024
-  would not fit in 15 GB.
+- **Fewer samples.** Each point takes at least 10 samples (`--min-samples 10`)
+  instead of 30.
 
-Milliseconds per forward (median), with the speedup over SOMA-X in brackets:
+**SOMA-JAX skins differently on a CPU.** `lbs_sparse` blends each vertex's
+top-8 influences either by *gathering* the eight bone transforms into a
+(B, V, 8, 3, 4) array (`method="gather"`, the GPU default, where XLA fuses it)
+or by scattering the same eight weights into a (V, J) matrix that is zero
+elsewhere and blending with matrix products (`method="gemm"`, the CPU default).
+XLA:CPU materialises the gathered array — 13.7 MB per mesh, which made the step
+memory-bound — so with the GEMM the full fit's forward is 3.3–4.2× faster
+from B=4 up. Same weights, same
+meshes: the fairness check below gives identical agreement with SOMA-X either
+way.
 
-| Batch | SOMA-X (Warp, CPU) | full fit, pure JAX | linear fit (approx.) |
-|---:|---:|---:|---:|
-| 1 | 5.48 | 3.11 (1.76×) | 2.12 (2.58×) |
-| 2 | 6.78 | 4.47 (1.52×) | 3.53 (1.92×) |
-| 4 | 10.38 | 23.76 (0.44×) | 25.67 (0.40×) |
-| 8 | 16.90 | 45.93 (0.37×) | 48.47 (0.35×) |
-| 16 | 28.09 | 99.25 (0.28×) | 102.71 (0.27×) |
-| 32 | 55.54 | 197.80 (0.28×) | 185.05 (0.30×) |
-| 64 | 117.96 | 410.38 (0.29×) | 362.59 (0.33×) |
-| 128 | 233.15 | 743.10 (0.31×) | 687.41 (0.34×) |
-| 256 | 523.95 | 1502.07 (0.35×) | 1432.86 (0.37×) |
-| 512 | 1068.48 | 2769.84 (0.39×) | 2858.05 (0.37×) |
+Milliseconds per forward (median), with the speedup over SOMA-X in brackets;
+the gather columns are the same code before the CPU default switched
+([`results/runtime_cpu_gather.json`](results/runtime_cpu_gather.json)):
+
+| Batch | SOMA-X (Warp, CPU) | full fit, pure JAX | linear fit (approx.) | full fit, gather | linear, gather |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2.55 | 1.25 (2.05×) | 0.60 (4.23×) | 1.75 | 1.13 |
+| 2 | 3.07 | 1.41 (2.18×) | 0.72 (4.23×) | 2.39 | 1.27 |
+| 4 | 4.78 | 2.40 (1.99×) | 1.40 (3.42×) | 7.97 | 8.10 |
+| 8 | 8.72 | 4.33 (2.01×) | 2.11 (4.13×) | 15.15 | 16.49 |
+| 16 | 13.79 | 7.52 (1.83×) | 3.65 (3.78×) | 28.83 | 30.72 |
+| 32 | 26.86 | 15.34 (1.75×) | 9.24 (2.91×) | 54.33 | 57.20 |
+| 64 | 52.92 | 28.56 (1.85×) | 16.83 (3.14×) | 104.08 | 119.17 |
+| 128 | 102.90 | 56.06 (1.84×) | 30.87 (3.33×) | 208.26 | 210.88 |
+| 256 | 217.32 | 107.25 (2.03×) | 58.65 (3.71×) | 411.58 | 395.95 |
+| 512 | 420.80 | 200.52 (2.10×) | 115.25 (3.65×) | 840.17 | 755.70 |
+| 1024 | 828.87 | 394.35 (2.10×) | 227.08 (3.65×) | — | — |
+| 2048 | 1602.19 | 778.58 (2.06×) | 440.17 (3.64×) | — | — |
 
 ![CPU forward-pass time & throughput: SOMA-X with Warp's CPU kernels and with dense PyTorch LBS, SOMA-JAX full fit and linear fit](figures/runtimes_cpu.png)
 ([PDF](figures/runtimes_cpu.pdf))
@@ -403,10 +413,11 @@ FK + LBS:
 
 | Batch | skeleton fit, SOMA-X | skeleton fit, pure JAX | FK + LBS, SOMA-X | FK + LBS, pure JAX |
 |---:|---:|---:|---:|---:|
-| 1 | 3.21 | 1.59 | 2.27 | 1.51 |
-| 4 | 5.14 | 2.45 | 5.24 | 21.31 |
-| 64 | 62.19 | 26.36 | 55.76 | 384.02 |
-| 512 | 616.23 | 265.29 | 452.25 | 2504.55 |
+| 1 | 1.50 | 0.95 | 1.06 | 0.29 |
+| 4 | 2.38 | 1.26 | 2.40 | 1.14 |
+| 64 | 26.30 | 12.30 | 26.62 | 16.27 |
+| 512 | 210.20 | 104.83 | 210.59 | 95.69 |
+| 2048 | 765.95 | 407.54 | 836.24 | 371.04 |
 
 ![Where the CPU time goes: skeleton fit (prepare_identity) and FK + LBS per method](figures/runtimes_cpu_breakdown.png)
 ([PDF](figures/runtimes_cpu_breakdown.pdf))
@@ -416,31 +427,28 @@ Every batch, with standard errors and the throughput, is in
 
 ### CPU conclusions
 
-* **On a CPU, SOMA-JAX is faster only at the smallest batches:** 1.8× at B=1
-  and 1.5× at B=2. From B=4 on, SOMA-X is 2.3–3.6× faster. At B=512 it takes
-  1.07 s to SOMA-JAX's 2.77 s (479 vs 185 meshes/sec).
-* **The skeleton fit is not the cause.** JAX's is 1.7–2.4× faster at every
-  batch. The loss is all in the skinning: FK + LBS take 2.50 s of JAX's 2.77 s
-  at B=512, against 0.45 s for SOMA-X's Warp CPU kernel.
-* **Why:** SOMA-JAX's top-8 LBS (`lbs_sparse`) gathers each vertex's eight bone
-  transforms into a (B, V, 8, 3, 4) array and slices it for two einsums.
-  - On the GPU, XLA fuses that work.
-  - On the CPU it materializes the array. That array plus its two slices come
-    to 13.9 MB per mesh, which matches the measured 13.7 MB per mesh, so the
-    step is memory-bound.
-  - Warp's CPU kernel blends each vertex in one pass instead.
-  - A GEMM over the same top-8 weights (`lbs_blend` on the scattered (V, J)
-    matrix) avoids the gather. SOMA-JAX does not switch to it on CPU yet.
+* **SOMA-JAX is faster on a CPU too, at every batch:** the full fit by
+  1.75–2.18× (779 vs 1602 ms at B=2048, 2630 vs 1278 meshes/sec), the linear
+  fit by 2.9–4.2×. The margin is smaller than on the GPU, but the ordering is
+  the same.
+* **Both halves win.** Over the whole sweep JAX's skeleton fit is 1.6–2.5×
+  faster and its skinning (FK + LBS) 1.4–3.6× faster than SOMA-X's Warp CPU
+  kernel.
+* **Only with the GEMM.** With the gathered blend SOMA-JAX was faster at B=1–2
+  only and 1.7–2.1× *slower* from B=4 on, its skinning taking most of the
+  forward. A first CPU run, on a 4-core Xeon VM with the gather, measured the
+  same pattern more strongly (2.3–3.6× slower from B=4).
 * **For scale:** the paper's "PyTorch (CPU)" row reads 3.2 ms for the skeleton
-  fit and 12.1 ms in total at B=1, on the paper's CPU. Here SOMA-X takes 3.2 ms
-  and 5.5 ms.
+  fit and 12.1 ms in total at B=1, on the paper's CPU. Here SOMA-X takes 1.5 ms
+  and 2.6 ms.
 
 **Fairness on CPU.** Run `somax_reference.py --device cpu`, then
 `verify_fairness.py`; every check passes:
-- Zero and random inputs time the same (ratio 0.98), so nothing is
+- Zero and random inputs time the same (ratio 1.01), so nothing is
   constant-folded.
-- The pure-JAX pipeline reproduces SOMA-X's own CPU meshes to 0.0036 mm max and
-  0.46 µm mean. Against the GPU reference it was 0.0027 mm.
+- The pure-JAX pipeline reproduces SOMA-X's own CPU meshes to 0.0044 mm max and
+  0.58 µm mean — the same with the gather or the GEMM. Against the GPU
+  reference it is 0.0023 mm.
 - The hybrid checks are skipped, since the hybrid is CUDA-only.
 
 ### v0.3.3 vs v0.3.6 on CPU: do the RTX 5080 tables still apply?
@@ -452,9 +460,10 @@ The GPU tables were measured on the v0.3.3 port, commit 4f3cf6b.
 - **SOMA-JAX:** its skeleton-fit code did change, e.g. the zero-covariance
   gradient guard.
 
-So the old and new code of each side were timed on this machine with the same
-assets and harness settings (30 samples), alternating new and old runs over
-three pairs:
+So the old and new code of each side were timed on the CPU — the first CPU
+run's 4-core Xeon VM (SOMA-JAX still skinning with the gather there) — with the
+same assets and harness settings (30 samples), alternating new and old runs
+over three pairs:
 
 | Side | Batch | new / old, three pairs | mean |
 |---|---:|---|---:|
@@ -473,15 +482,16 @@ not show here), so the same comparison was also run on the RTX 5080
 ([above](#gpu-ab)). The data is in
 [`results/runtime_cpu_ab.json`](results/runtime_cpu_ab.json).
 
-**Memory is not re-measured on CPU.** The GPU method (the CUDA context, the
-device allocator counters, Warp's allocator) has no CPU equivalent here. For
-orientation only, the peak resident memory of each sweep process up to B=512
-was 2.6 GB for SOMA-X and 8.4 GB for SOMA-JAX (both JAX rows).
+**Memory is not measured on CPU.** The GPU method (the CUDA context, the
+device allocator counters, Warp's allocator) has no CPU equivalent here. The
+gathered blend's (B, V, 8, 3, 4) array is what capped the first CPU sweep at
+B=512 (8.4 GB of resident memory on the 4-core VM); the GEMM keeps only a
+(B, V, 3, 4) blend, and the sweep above runs to B=2048.
 
 Reproduce:
 
 ```bash
-DEVICE=cpu MIN_SAMPLES=10 BATCHES="1 2 4 8 16 32 64 128 256 512" \
+DEVICE=cpu MIN_SAMPLES=10 BATCHES="1 2 4 8 16 32 64 128 256 512 1024 2048" \
     OUTPUT=benchmarks/results/runtime_cpu.json bash benchmarks/run_runtime.sh
 python benchmarks/bench_forward_pass.py --device cpu --soma-x-mode dense \
     --skip-soma-jax --skip-soma-jax-st --skip-soma-jax-hybrid --min-samples 10 \
@@ -489,6 +499,9 @@ python benchmarks/bench_forward_pass.py --device cpu --soma-x-mode dense \
 python benchmarks/somax_reference.py --device cpu && python benchmarks/verify_fairness.py
 python benchmarks/plot_runtimes.py --preset cpu     # -> figures/runtimes_cpu{,_breakdown}.{png,pdf}
 ```
+
+The gather columns are the same SOMA-JAX sweep at commit 356910e, the last one
+whose `lbs_sparse` gathered on every backend.
 
 The v0.3.3/v0.3.6 comparison ran each old version from an extracted tree:
 - SOMA-JAX via `git archive 4f3cf6b`, run with that tree's own harness;

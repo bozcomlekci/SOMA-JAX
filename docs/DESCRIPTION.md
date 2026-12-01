@@ -110,12 +110,13 @@ that departs from upstream's `auto` on ill-conditioned joints: 0.69 mm max /
 These GPU figures come from the v0.3.3 port and were re-checked on the same
 card with v0.3.6: every timing lies within ±6%, the fairness and TF32 figures
 reproduce, and the v0.3.3 code timed alongside shows no change on either side.
-A CPU run shows the margin is a GPU result:
-- on a 4-core CPU, pure JAX is 1.8× faster than SOMA-X's Warp CPU kernels at
-  B=1, but 2.3–3.6× slower from B=4 on;
-- the cause is its top-8 skinning gather, which XLA:CPU materializes, so the
-  step is memory-bound;
-- the skeleton fit stays 1.7–2.4× faster.
+On a CPU (Ryzen 9 9950X, no GPU) pure JAX is faster too, at every batch:
+- 1.75–2.2× faster than SOMA-X's Warp CPU kernels (779 vs 1602 ms at B=2048),
+  the linear fit 2.9–4.2×;
+- there `lbs_sparse` blends the top-8 weights as a matrix product instead of
+  gathering them — XLA:CPU materialises the gather, which had made SOMA-JAX
+  1.7–2.1× *slower* than SOMA-X from B=4 on;
+- the skeleton fit is 1.6–2.5× faster and the skinning 1.4–3.6× faster.
 
 Details are in [`benchmarks/README.md`](../benchmarks/README.md#cpu-section).
 
